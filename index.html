@@ -225,6 +225,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding-top:4px}
 .suivi-item{display:grid;gap:4px;padding:10px;border:1px solid var(--line);border-radius:8px;font-size:14px}
 .suivi-item .meta{font-size:12px;color:var(--muted)}
 .suivi-h{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center}
+.vin{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--muted)}.vin input{width:84px;padding:6px 8px;text-align:right}.vin input.vout{border-color:var(--bad);background:var(--bad-soft);color:var(--bad)}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;z-index:20;max-width:calc(100% - 32px)}
 @media (prefers-reduced-motion:no-preference){.chip,.typecard{transition:background-color .12s,border-color .12s}}
 </style>
@@ -667,12 +668,12 @@ const TYPES={
   sections:[
    ["Contrôles d'intégrité / remplacement",'chk',['Inspection visuelle','Nettoyage interne de la machine','Courroies de transfert','Téflons fers chauffants','Téflons protection courroie','Galet synthétique']],
    ['Pièces de 2e et 3e niveau','chk',['Ressort de pression de défilement','Ressort de pression galet','Poulies / galets','Bloc inférieur','Bloc inférieur de soudure','Sonde de température','Moteur principal']],
-   ['Contrôles','yn',['Vérification température','Étalonnage machine température','Qualité de soudure + SEALCHECK','Vérification de la pression']]],
+   ['Contrôles','yn',['Vérification température','Étalonnage machine température','Qualité de soudure + SEALCHECK','Vérification de la pression','Contrôle intégrité soudure – valeur 6 à 12 mm']]],
   champs:[["Type d'emballage",'BOP',''],['T° consigne (°C)','180','°C'],['T° mesurée 1 (°C, ±2 %)','','°C'],['T° mesurée 2 (°C)','','°C'],['T° mesurée 3 (°C)','','°C'],['Pression consigne (N, ±20 %)','100','N'],['Pression mesurée en charge (N)','','N'],['Vitesse de scellage (m/min)','','m/min']]},
  impul:{nom:'Thermosoudeuse impulsion',ex:'ex. HM660ASV',titre:'THERMOSOUDEUSE IMPULSION',
   sections:[
    ['Contrôle qualité / interventions','chk',['Inspection visuelle','Mise en route, contrôle autotest','Contrôle du clavier','Nettoyage interne de la soudeuse','Téflons mâchoire supérieure','Téflons mâchoire inférieure','Ruban de chauffe supérieur','Ruban de chauffe inférieur','Contrôle et calibration T° ambiante','Contrôle pression de scellage','Contrôle du système de coupe']],
-   ['Réglage et contrôle final','yn',['Synchronisation électrique (système zéro)','Contrôle visuel intégrité soudure']]],
+   ['Réglage et contrôle final','yn',['Synchronisation électrique (système zéro)','Contrôle visuel intégrité soudure',"Contrôle d'intégrité soudure – largeur 6 à 8 mm"]]],
   champs:[["Type d'emballage",'ULTRA',''],['TS consigne (°C, ±3 °C)','145','°C'],['TS mesurée (°C)','','°C'],['ts – temps de soudure (s)','2','s'],['tc – temps de refroidissement (s)','3','s'],['T° ambiante (°C)','','°C',true],['Pression de scellage (N)','','N']]},
  autre:{get nom(){const e=document.getElementById('autreNom');return (e&&e.value.trim())||'Autre type de soudeuse'},ex:'Rubriques modifiables selon la machine',
   get titre(){return this.nom.toUpperCase()},get sections(){return AUTRE.sections},get champs(){return AUTRE.champs}}
@@ -780,6 +781,12 @@ document.addEventListener('change',ev=>{const cb=ev.target.closest('[data-allok]
   syncAllOk();toast(cb.checked?'Rubrique remplie – chaque ligne reste modifiable':'Rubrique vidée')});
 
 /* SEALCHECK : peut être barré quand l'emballage ne permet pas le test */
+/* Lignes avec une valeur mesurée : plage lue dans le libellé (« … 6 à 8 mm ») */
+function vRange(i){const m=/(\d+(?:[.,]\d+)?)\s*à\s*(\d+(?:[.,]\d+)?)\s*mm\s*$/.exec(i);return m?{min:+m[1].replace(',','.'),max:+m[2].replace(',','.'),u:'mm'}:null}
+function vOut(i,val){const r=vRange(i),n=parseFloat(String(val||'').replace(',','.'));return !!(r&&!isNaN(n)&&(n<r.min||n>r.max))}
+function vInHTML(i,key){const r=vRange(i);if(!r)return'';const val=choices['v|'+key]||'';
+  return `<span class="vin"><input class="mono${vOut(i,val)?' vout':''}" data-vk="${esc(key)}" data-vl="${esc(i)}" inputmode="decimal" placeholder="valeur" value="${esc(val)}" aria-label="Valeur mesurée (${r.u})"> ${r.u}</span>`}
+document.addEventListener('input',ev=>{const k=ev.target.dataset&&ev.target.dataset.vk;if(!k)return;choices['v|'+k]=ev.target.value.trim()||undefined;ev.target.classList.toggle('vout',vOut(ev.target.dataset.vl,ev.target.value))});
 function labelHTML(i){if(!i.includes('SEALCHECK'))return esc(i);const off=!!choices.sealNA;
   return esc(i.replace('SEALCHECK',''))+`<span class="${off?'seal-off':''}">SEALCHECK</span><button type="button" class="seal-btn" id="sealBtn" aria-pressed="${off}">${off?'SEALCHECK non réalisable':'Barrer SEALCHECK'}</button>`}
 document.addEventListener('click',ev=>{const b=ev.target.closest('#sealBtn');if(!b)return;choices.sealNA=!choices.sealNA;
@@ -789,7 +796,7 @@ function renderType(){
   const t=TYPES[type];$('headType').textContent=t.titre;
   let n=6,h='';
   t.sections.forEach(([nom,set,items],si)=>{h+=`<section data-si="${si}"><h2><span class="n">${String(n++).padStart(2,'0')}</span>${esc(nom)}<label class="allok" title="Remplit toutes les lignes de la rubrique"><input type="checkbox" id="allok_${type}_${si}" data-allok="${si}"> Tout valider</label></h2><div class="body" style="gap:0">`+
-    items.map(i=>{const key=type+'|'+i;return `<div class="row"><span class="t">${labelHTML(i)}</span><div class="chips">${chipsHTML(key,set)}</div></div>`}).join('')+'</div></section>'});
+    items.map(i=>{const key=type+'|'+i;return `<div class="row"><span class="t">${labelHTML(i)}</span>${vInHTML(i,key)}<div class="chips">${chipsHTML(key,set)}</div></div>`}).join('')+'</div></section>'});
   h+=`<section><h2><span class="n">${String(n++).padStart(2,'0')}</span>Relevés de mesures</h2><div class="body" id="mesBody">${mesHTML()}</div></section>`;
   $('dyn').innerHTML=h;renderOthers();setTimeout(markAuto);if(typeof CFG!=='undefined')applyCfg();['nPho','nDoc','nRem'].forEach(id=>$(id).textContent=String(n++).padStart(2,'0'));$('nConc').textContent=String(n).padStart(2,'0');
 }
@@ -906,8 +913,8 @@ function buildPdf(){
         doc.setFont('helvetica',r.empty?'normal':'bold');doc.setFontSize(9.5);doc.setTextColor(...(r.empty?[160,166,175]:FG));doc.text(r.vl,x+2,y+lh+1+4.8,{lineHeightFactor:1.25})});
       y+=rh+2.5}}
   /* Ligne de contrôle : toutes les options en pastilles, la réponse choisie en couleur */
-  function qcm(label,set,val,first){doc.setFont('helvetica','bold');doc.setFontSize(8);
-    const opts=SETS[set].map(([t,c])=>({t,c,w:doc.getTextWidth(t)+6})),gap=1.5,tot=opts.reduce((a,o)=>a+o.w,0)+gap*(opts.length-1),cx=IX+IW-tot;
+  function qcm(label,set,val,first,mv){doc.setFont('helvetica','bold');doc.setFontSize(8);
+    const opts=SETS[set].map(([t,c])=>({t,c,w:doc.getTextWidth(t)+6})),gap=1.5,tot=opts.reduce((a,o)=>a+o.w,0)+gap*(opts.length-1)+(mv?27:0),cx=IX+IW-tot;
     doc.setFont('helvetica','normal');doc.setFontSize(9.5);const seal=label.includes('SEALCHECK')&&choices.sealNA;
     const ll=seal?[label]:doc.splitTextToSize(label,cx-IX-4),rh=Math.max(7,ll.length*4.2+3);pageCheck(rh);
     if(!first){doc.setDrawColor(...LINE);doc.line(IX,y,IX+IW,y)}
@@ -917,6 +924,8 @@ function buildPdf(){
       doc.setFont('helvetica','italic');doc.setFontSize(8);doc.text('(non réalisable selon emballage)',x0+sw+2,ty)}
     else doc.text(ll,IX,ty,{lineHeightFactor:1.25});
     let x=cx;const py=y+rh/2-2.8;
+    if(mv){const bad=vOut(label,mv.v),tx=mv.v?String(mv.v).replace('.',',')+' mm':'— mm';doc.setDrawColor(...(bad?[179,38,30]:LINE));doc.roundedRect(x,py-0.4,23,6.4,1.2,1.2,'S');
+      doc.setFont('helvetica',mv.v?'bold':'normal');doc.setFontSize(9);doc.setTextColor(...(bad?[179,38,30]:mv.v?FG:[160,166,175]));doc.text(tx,x+11.5,py+3.9,{align:'center'});x+=27}
     opts.forEach(o=>{const on=val===o.t;doc.setFont('helvetica','bold');doc.setFontSize(8);
       if(on){doc.setFillColor(...COL[o.c]);doc.roundedRect(x,py,o.w,5.6,2.8,2.8,'F');doc.setTextColor(255)}
       else{doc.setDrawColor(...LINE);doc.roundedRect(x,py,o.w,5.6,2.8,2.8,'S');doc.setFont('helvetica','normal');doc.setTextColor(150,156,165)}
@@ -955,7 +964,7 @@ function buildPdf(){
     if(e.e){const s=status(e);pill(s.txt,s.k,IX+IW,y+3)}y+=11});
   close();
   open(nn(),'Demande formulée');fields([['Défaut signalé',v('defSig')],['Défaut constaté',v('defCons')]],2);close();
-  t.sections.forEach(([nom,set,items],si)=>{open(nn(),nom);items.forEach((i,k)=>qcm(i,set,choices[type+'|'+i],k===0));
+  t.sections.forEach(([nom,set,items],si)=>{open(nn(),nom);items.forEach((i,k)=>qcm(i,set,choices[type+'|'+i],k===0,vRange(i)?{v:choices['v|'+type+'|'+i]}:null));
     othList(si).forEach(o=>{const v=choices[othKey(si,o.id)],tx=(o.txt||'').trim();if(!o.name.trim()&&!v&&!tx)return;qcm(o.name.trim()||'(ligne sans intitulé)',set,v,!items.length);
       if(tx){doc.setFont('helvetica','italic');doc.setFontSize(8.5);const tl=doc.splitTextToSize(tx,IW-4);pageCheck(tl.length*3.8+2);doc.setTextColor(...MUTED);doc.text(tl,IX+3,y+1.6,{lineHeightFactor:1.25});y+=tl.length*3.8+2}});close()});
   /* Relevés : unité après la valeur, tolérance dans le libellé, un encadré par emballage */
@@ -1060,7 +1069,7 @@ function valReport(){const t=TYPES[type],S=MES[type],miss=[],warn=[];
   if(!isProv()&&!$('ri').value.trim())miss.push('N° de rapport (ou cochez « rapport provisoire »)');
   [['client','Client'],['modele','Modèle'],['sn','N° de série'],['date',"Date d'intervention"]].forEach(([id,l])=>{if(!$(id).value.trim())miss.push(l)});
   if(!choices.conforme)miss.push('Conformité de l\'appareil');
-  const nr=[];t.sections.forEach(([,set,items],si)=>{items.forEach(i=>{if(!choices[type+'|'+i])nr.push(i)});
+  const nr=[];t.sections.forEach(([,set,items],si)=>{items.forEach(i=>{if(!choices[type+'|'+i])nr.push(i);if(vRange(i)){const mv=choices['v|'+type+'|'+i],r=vRange(i);if(!mv)warn.push(`Valeur non saisie : ${i}`);else if(vOut(i,mv))warn.push(`Valeur hors tolérance (${r.min} à ${r.max} mm) : ${mv} mm – ${i}`)}});
     othList(si).forEach(o=>{const v=choices[othKey(si,o.id)];if(!o.name.trim()&&(v||(o.txt||'').trim()))warn.push('Une ligne ajoutée n\'a pas d\'intitulé');else if(o.name.trim()&&!v)nr.push(o.name.trim())})});
   if(nr.length)warn.push(`${nr.length} point(s) de contrôle non renseigné(s) : ${nr.slice(0,6).join(', ')}${nr.length>6?'…':''}`);
   if(!sel.size)warn.push('Aucun appareil de mesure sélectionné');
