@@ -226,6 +226,8 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding-top:4px}
 .suivi-item .meta{font-size:12px;color:var(--muted)}
 .suivi-h{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center}
 .vin{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--muted)}.vin input{width:84px;padding:6px 8px;text-align:right}.vin input.vout{border-color:var(--bad);background:var(--bad-soft);color:var(--bad)}
+.toast.undo{display:flex;gap:14px;align-items:center;justify-content:space-between;z-index:21;width:min(440px,calc(100% - 32px))}
+.row.oth [data-othrm]{border:1px solid var(--bad);color:var(--bad);border-radius:999px;padding:6px 12px;min-height:34px;font-size:13px;font-weight:500}.toast.undo[hidden]{display:none}.toast.undo button{font:inherit;font-weight:700;background:none;border:0;color:inherit;text-decoration:underline;cursor:pointer;padding:4px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;z-index:20;max-width:calc(100% - 32px)}
 @media (prefers-reduced-motion:no-preference){.chip,.typecard{transition:background-color .12s,border-color .12s}}
 </style>
@@ -754,7 +756,7 @@ applyKeptAll();
 function othHTML(si){const set=TYPES[type].sections[si][1];return othList(si).map(o=>`<div class="row oth"><span class="t"><label class="lbl" for="oth_${type}_${si}_${o.id}">Ligne ajoutée – intitulé</label><input id="oth_${type}_${si}_${o.id}" data-oth="${si}|${o.id}" value="${esc(o.name)}" placeholder="Ex. capteur de pression, connecteur…">
     <input id="othtxt_${type}_${si}_${o.id}" data-othtxt="${si}|${o.id}" value="${esc(o.txt||'')}" placeholder="Commentaire (facultatif)" aria-label="Commentaire (facultatif)">
     <label class="keep"><input type="checkbox" data-othkeep="${si}|${o.id}" ${o.keep?'checked':''}> Garder pour les prochains rapports de cette machine</label></span>
-    <div class="chips">${chipsHTML(othKey(si,o.id),set)}<button type="button" class="link" data-othrm="${si}|${o.id}">Retirer</button></div></div>`).join('')+
+    <div class="chips">${chipsHTML(othKey(si,o.id),set)}<button type="button" class="link" data-othrm="${si}|${o.id}">✕ Retirer</button></div></div>`).join('')+
   `<div class="oth-add"><button type="button" class="btn btn-line" data-othadd="${si}">+ Ajouter une ligne</button></div>`}
 function renderOthers(only){const t=TYPES[type];t.sections.forEach(([,set],si)=>{if(only!=null&&only!==si)return;
   const body=document.querySelector(`#dyn section[data-si="${si}"]>.body`);if(!body)return;
@@ -769,9 +771,17 @@ document.addEventListener('change',ev=>{const d=ev.target.dataset&&ev.target.dat
 document.addEventListener('click',ev=>{const a=ev.target.closest('[data-othadd]');if(a){const si=+a.dataset.othadd,o={id:Date.now().toString(36),name:'',txt:'',keep:false};othList(si).push(o);renderOthers(si);
     const f=$(`oth_${type}_${si}_${o.id}`);f&&f.focus();return}
   const r=ev.target.closest('[data-othrm]');if(!r)return;
-  if(!r.dataset.armed){r.dataset.armed=1;r.textContent='Confirmer';setTimeout(()=>{if(r.isConnected){delete r.dataset.armed;r.textContent='Retirer'}},4000);return}
-  {const{si,o}=othFind(r.dataset.othrm);if(o&&o.keep){keepSet(si,o,false);toast('Ligne retirée, aussi des prochains rapports')}}
-  const[si,id]=r.dataset.othrm.split('|');delete choices[othKey(si,id)];OTHERS[type][si]=othList(+si).filter(x=>x.id!==id);renderOthers(+si)});
+  /* Retrait immédiat au premier clic, avec possibilité d'annuler quelques secondes */
+  const[si,id]=r.dataset.othrm.split('|'),L=othList(+si),idx=L.findIndex(x=>x.id===id);if(idx<0)return;
+  const o=L[idx],k=othKey(si,id),undo={t:type,si:+si,idx,o:{...o},ch:choices[k],keep:!!o.keep};
+  if(o.keep)keepSet(si,o,false);delete choices[k];OTHERS[type][si]=L.filter(x=>x.id!==id);renderOthers(+si);
+  if(typeof scheduleDraft==='function')scheduleDraft();
+  undoBar(`Ligne « ${o.name.trim()||'sans intitulé'} » retirée${undo.keep?', aussi des prochains rapports':''}`,()=>{if(type!==undo.t)return;
+    const L2=othList(undo.si);L2.splice(Math.min(undo.idx,L2.length),0,undo.o);if(undo.ch)choices[othKey(undo.si,undo.o.id)]=undo.ch;
+    if(undo.keep)keepSet(undo.si,undo.o,true);renderOthers(undo.si);if(typeof scheduleDraft==='function')scheduleDraft()})});
+function undoBar(msg,fn){let b=$('undoBar');if(!b){b=document.createElement('div');b.id='undoBar';b.className='toast undo';b.setAttribute('role','status');document.body.appendChild(b)}
+  b.innerHTML=`<span>${esc(msg)}</span><button type="button">Annuler</button>`;$('toast').hidden=true;clearTimeout(toast.h);b.hidden=false;clearTimeout(undoBar.h);
+  b.querySelector('button').onclick=()=>{clearTimeout(undoBar.h);b.hidden=true;fn();toast('Ligne rétablie')};undoBar.h=setTimeout(()=>b.hidden=true,6000)}
 document.addEventListener('change',ev=>{const cb=ev.target.closest('[data-allok]');if(!cb)return;
   const si=+cb.dataset.allok,[, set,items]=TYPES[type].sections[si],sec=document.querySelector(`#dyn section[data-si="${si}"]`);
   items.forEach(i=>{const k=type+'|'+i,v=allOkValue(i,set,si);
