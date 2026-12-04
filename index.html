@@ -113,7 +113,7 @@ canvas{width:100%;height:120px;background:var(--paper);border:1px dashed var(--m
 .bar-title small{overflow-wrap:anywhere}
 /* Soudeuse de prêt : champs propres à chaque type de rapport et de machine */
 body[data-kind="pret"] .int-only,body:not([data-kind="pret"]) .pret-only{display:none!important}
-body[data-mtype="impul"] .pv-defil,body[data-mtype="sach"] .pv-defil,body[data-mtype="defil"] .pv-impul,body:not([data-mtype="autre"]) .autre-only{display:none!important}
+body[data-mtype="impul"] .pv-defil,body[data-mtype="sach"] .pv-defil,body[data-mtype="defil"] .pv-impul,body:not([data-mtype="autre"]) .autre-only,body:not([data-mtype="bac"]) .bac-only{display:none!important}
 .ae-sec{border:1px solid var(--line);border-radius:8px;padding:10px;display:grid;gap:8px}
 .ae-sec textarea{font-size:14px}
 .ae-h{display:flex;gap:8px;flex-wrap:wrap;align-items:end}.ae-h .f{flex:1;min-width:180px}
@@ -231,6 +231,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding-top:4px}
 .suivi-item{display:grid;gap:4px;padding:10px;border:1px solid var(--line);border-radius:8px;font-size:14px}
 .suivi-item .meta{font-size:12px;color:var(--muted)}
 .suivi-h{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center}
+.vatt{font-size:11.5px;color:var(--muted);white-space:nowrap;margin-right:2px}
 .vin{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--muted)}.vin input{width:84px;padding:6px 8px;text-align:right}.vin input.vout{border-color:var(--bad);background:var(--bad-soft);color:var(--bad)}
 .toast.undo{display:flex;gap:14px;align-items:center;justify-content:space-between;z-index:21;width:min(440px,calc(100% - 32px))}
 .row.oth [data-othrm]{border:1px solid var(--bad);color:var(--bad);border-radius:999px;padding:6px 12px;min-height:34px;font-size:13px;font-weight:500}.toast.undo[hidden]{display:none}.toast.undo button{font:inherit;font-weight:700;background:none;border:0;color:inherit;text-decoration:underline;cursor:pointer;padding:4px}
@@ -309,6 +310,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding-top:4px}
   <section><h2><span class="n">03</span><span id="machTitle">Information machine</span></h2><div class="body grid">
     <div class="mach-sug" id="machSug" style="grid-column:1/-1" hidden></div>
     <div class="f"><label for="fab">Fabricant</label><input id="fab" value="HAWO"></div>
+    <div class="f bac-only"><label for="inv">N° d'inventaire</label><input id="inv" class="mono"></div>
     <div class="f"><label for="modele" id="modeleLbl">Modèle</label><select id="modeleSel" aria-label="Modèle de soudeuse" hidden></select><input id="modele" class="mono" placeholder="HM3010DCV"></div>
     <div class="f"><label for="sn">N° de série</label><input id="sn" class="mono" placeholder="438780" autocomplete="off" aria-autocomplete="list" aria-controls="snList">
       <div class="cli-list" id="snList" role="listbox" hidden></div></div>
@@ -506,6 +508,12 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding-top:4px}
         <div class="f"><label for="cDocVer_sach">Version / indice</label><input id="cDocVer_sach" class="mono" placeholder="1.0"></div>
         <div class="f"><label for="cDocDate_sach">Date d'application</label><input id="cDocDate_sach" type="date"></div>
       </div>
+      <div class="lbl">Bac à ultrasons MEDISAFE SI PCF</div>
+      <div class="grid">
+        <div class="f"><label for="cDocRef_bac">Référence du document</label><input id="cDocRef_bac" class="mono"></div>
+        <div class="f"><label for="cDocVer_bac">Version / indice</label><input id="cDocVer_bac" class="mono" placeholder="1.2"></div>
+        <div class="f"><label for="cDocDate_bac">Date d'application</label><input id="cDocDate_bac" type="date"></div>
+      </div>
       <div class="lbl">Autre type de soudeuse</div>
       <div class="grid">
         <div class="f"><label for="cDocRef_autre">Référence du document</label><input id="cDocRef_autre" class="mono"></div>
@@ -665,7 +673,7 @@ const CONFIG_DEFAUT=JSON.parse(document.getElementById('cfgData').textContent);
 /* Version du formulaire (historique : README « Versions », archivée dans Drive depuis la page Aide de la GMAO). À augmenter à chaque nouvelle version validée par VAL. */
 const VERSION_FORMULAIRE='V1';
 /* Rapports ayant leur propre version (indiquée sur le modèle d'origine) : HM8000ASV = « Hm8000-ver1.0 » */
-const VERSION_TYPE={sach:'Hm8000-ver1.0'};
+const VERSION_TYPE={sach:'Hm8000-ver1.0',bac:'SI PCF Edition 1.2'};
 function verForm(){const k=typeof kind!=='undefined'&&kind==='pret'?'':VERSION_TYPE[type];return k||'Form. '+VERSION_FORMULAIRE}
 const CFG_PRET={titrePret:'RAPPORT SOUDEUSE DE PRÊT – REQUALIFICATION OPÉRATIONNELLE',normePret:'Selon NF EN 11607-2',docRef_pret:'SSTI RSP',docVer_pret:'1.0'};
 let CFG=(()=>{try{const v=JSON.parse(localStorage.getItem('ssti_cfg'));if(v&&v.hash)return {...CFG_PRET,...CONFIG_DEFAUT,...v}}catch(e){}return {...CFG_PRET,...CONFIG_DEFAUT}})();
@@ -684,15 +692,15 @@ function sha256(str){const K=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956
 const hashCode=c=>sha256('ssti-rapport:'+c);
 function applyCfg(){const L=$('hLogo');if(CFG.logo){L.src=CFG.logo;L.hidden=false;L.style.width=(CFG.logoW||35)+'mm';
     L.style.justifySelf={gauche:'start',centre:'center',droite:'end'}[CFG.logoPos||'gauche']}else{L.hidden=true;L.removeAttribute('src')}
-  $('hTitre').textContent=CFG.titre;$('hNorme').textContent=CFG.norme;
+  $('hTitre').textContent=(TYPES[type]&&TYPES[type].titreRap)||CFG.titre;$('hNorme').textContent=(TYPES[type]&&TYPES[type].normeRap)||CFG.norme;
   $('fTxt').innerHTML=`<b>${esc(CFG.societe)}</b> – ${esc(CFG.adresse)} – Tél : ${esc(CFG.tel)}<br>${esc(CFG.email)}`+(docLine()?`<br><span class="mono">${esc(docLine())}</span>`:'')+`<br><span class="mono">Formulaire ${verForm().replace(/^Form\. /,'')}</span>`}
 /* Référence qualité : « Réf. ENR-SAV-07 – Version 3 du 01.12.2026 » */
 function docLine(){const g=k=>String(CFG[k+'_'+(typeof kind!=='undefined'&&kind==='pret'?'pret':type)]||'').trim(),r=g('docRef'),v=g('docVer'),d=g('docDate')?fmtD(g('docDate')):'';
   const ver=v?('Version '+v.replace(/^v(ersion)?\s*/i,'')+(d?' du '+d:'')):(d?'Applicable le '+d:'');return [r?'Réf. '+r:'',ver].filter(Boolean).join(' – ')}
 function footerLine(){return `${CFG.societe} – ${CFG.adresse} – Tél : ${CFG.tel} – ${CFG.email}`}
-const CF={cTitre:'titre',cNorme:'norme',cTitrePret:'titrePret',cNormePret:'normePret',cSociete:'societe',cAdresse:'adresse',cTel:'tel',cEmail:'email',cDocPos:'docPos'};['defil','impul','sach','autre','pret'].forEach(t=>['DocRef','DocVer','DocDate'].forEach(k=>CF['c'+k+'_'+t]=k[0].toLowerCase()+k.slice(1)+'_'+t));
+const CF={cTitre:'titre',cNorme:'norme',cTitrePret:'titrePret',cNormePret:'normePret',cSociete:'societe',cAdresse:'adresse',cTel:'tel',cEmail:'email',cDocPos:'docPos'};['defil','impul','sach','bac','autre','pret'].forEach(t=>['DocRef','DocVer','DocDate'].forEach(k=>CF['c'+k+'_'+t]=k[0].toLowerCase()+k.slice(1)+'_'+t));
 let admTries=0,admUntil=0;
-const SETS={chk:[['Contrôlé','c'],['Remplacé','r'],['N/A','n']],yn:[['Oui','c'],['Non','k']],ok:[['Conforme','c'],['Non conforme','k']]};
+const SETS={cna:[['Conforme','c'],['Non conforme','k'],['N/A','n']],chk:[['Contrôlé','c'],['Remplacé','r'],['N/A','n']],yn:[['Oui','c'],['Non','k']],ok:[['Conforme','c'],['Non conforme','k']]};
 /* « Autre type de soudeuse » : rubriques et mesures modifiables selon la machine */
 let AUTRE={sections:[["Contrôles d'intégrité / remplacement",'chk',['Inspection visuelle','Nettoyage interne de la machine']],
    ['Contrôles','yn',['Vérification température','Vérification de la pression','Contrôle visuel intégrité soudure']]],
@@ -715,6 +723,39 @@ const TYPES={
    ['Pièces de 2e et 3e niveau','chk',["Rouleau d'avancement 1","Rouleau d'avancement 2",'Système de déplacement tampon','Bloc de soudure','Sonde de température','Moteur principal']],
    ['Contrôles','yn',['Vérification température','Étalonnage machine température','Vérification qualité de soudure','Contrôle de la pression (> 350 N)','Contrôle longueur de coupe','Essais coupe manuelle + coupe automatique']]],
   champs:[["Type d'emballage",'BOP',''],['T° consigne (°C)','180','°C'],['T° mesurée (°C)','','°C'],['ts – temps de soudure (s)','2','s'],['tc – temps de refroidissement (s ou ECO)','ECO',''],['Pression mesurée (N, > 350 N)','','N'],['Longueur de coupe consigne (mm)','1000','mm'],['Longueur de coupe mesurée (mm)','','mm']]},
+ bac:{nom:'Bac à ultrasons MEDISAFE SI PCF',ex:'Laveur à ultrasons – ex. SI PCF Da Vinci',titre:'BAC À ULTRASONS MEDISAFE SI PCF',fab:'MEDISAFE',bloc:'Cycle',blocPh:'P6 Da Vinci n° 6875',
+  titreRap:"RAPPORT D'INTERVENTION – MAINTENANCE PRÉVENTIVE ET QUALIFICATION",normeRap:'Efficacité de nettoyage selon ISO 15883-1 §6.10',
+  sections:[
+   ['Contrôles de la carte PCF','cna',['Contrôle du 5 V en sortie de transformateur et sur rail',"Tension des capteurs de niveau d'eau (pin 2)",'Contrôle du clavier',"Contrôle et réglage de la date et de l'heure","Contrôle de l'impression du bon numéro de série"]],
+   ['Test en eau','cna',['Contrôle des fuites','Contrôle du verrou de couvercle','Contrôle du sens de rotation de la pompe',
+     'Pression de la pompe – port avant droit du panier',"Passage d'un litre d'eau – port avant droit",'Pression de la pompe – port arrière droit du panier',"Passage d'un litre d'eau – port arrière droit",
+     'Pression de la pompe – port avant gauche du panier',"Passage d'un litre d'eau – port avant gauche",'Pression de la pompe – port arrière gauche du panier',"Passage d'un litre d'eau – port arrière gauche",
+     'Mise en route et extinction du chauffage','Fonctionnement de la pompe de détergent n° 2','Temps de dosage du détergent 3E-Zyme (345 ml)','Courant consommé par les deux cartes XP (sonic) étalonnées',
+     'Courant absorbé par la pompe principale, coupe-circuit 2 ajusté',"Étalonnage T° au niveau d'eau minimum (chauffe à 90 °C par les gicleurs, couvercle fermé)",
+     'Pression après mise en place du panier (> 1 bar)','Réglage du thermostat de chaudière à 96 °C','Test sonde ultrason : ondes ultrasoniques (mini 70 %)']],
+   ['Carte XP droite (sonics 2)','cna',['Capacité des transducteurs ultrasoniques – carte droite','Température du radiateur après 10 min – carte droite (< 25 °C au-dessus de T° amb.)','Courant absorbé final – carte droite','Fréquence des ultrasons – carte droite']],
+   ['Carte XP gauche (sonics 1)','cna',['Capacité des transducteurs ultrasoniques – carte gauche','Température du radiateur après 10 min – carte gauche (< 25 °C au-dessus de T° amb.)','Courant absorbé final – carte gauche','Fréquence des ultrasons – carte gauche']],
+   ['Cavitation et efficacité de nettoyage','cna',['Force de cavitation avec sonde – fréquence','Force de cavitation avec sonde – intensité','Efficacité du nettoyage en panier (Tosi)',"Efficacité de l'irrigation (Tosi Lumcheck)"]],
+   ['Test opérationnel','cna',['Cycle de test sur programme client',"Affichage correct de l'heure"]],
+   ['Contrôle du couvercle','cna',['Appareil vidangé','Alignement correct du couvercle','Joint du couvercle non endommagé','État et fonctionnement des vérins à gaz']],
+   ['Contrôle visuel','cna',['Cuve à vide','État des transducteurs ultrasoniques',"État du tuyau d'irrigation (fuite, perte de pression)"]],
+   ['Conclusion de la qualification','cna',['Calibration et contrôle des organes de fonctionnement','Contrôle de la cavitation (sonde ultrasonique)','Validation et dosage du détergent 3E-Zyme','Validation température lavage et désinfection','Validation efficacité nettoyage (ISO 15883-1 §6.10)']]],
+  /* Valeur mesurée à côté de la ligne : attendu, unité, limites (contrôle hors tolérance) */
+  val:{"Tension des capteurs de niveau d'eau (pin 2)":{att:'2 V par défaut',u:'V'},
+   'Pression de la pompe – port avant droit du panier':{att:'≥ 1,5 bar',u:'bar',min:1.5},"Passage d'un litre d'eau – port avant droit":{att:'< 20 s',u:'s',max:20},
+   'Pression de la pompe – port arrière droit du panier':{att:'≥ 1,5 bar',u:'bar',min:1.5},"Passage d'un litre d'eau – port arrière droit":{att:'< 20 s',u:'s',max:20},
+   'Pression de la pompe – port avant gauche du panier':{att:'≥ 1,5 bar',u:'bar',min:1.5},"Passage d'un litre d'eau – port avant gauche":{att:'< 20 s',u:'s',max:20},
+   'Pression de la pompe – port arrière gauche du panier':{att:'≥ 1,5 bar',u:'bar',min:1.5},"Passage d'un litre d'eau – port arrière gauche":{att:'< 20 s',u:'s',max:20},
+   'Temps de dosage du détergent 3E-Zyme (345 ml)':{u:'s'},'Courant consommé par les deux cartes XP (sonic) étalonnées':{u:'A'},
+   'Courant absorbé par la pompe principale, coupe-circuit 2 ajusté':{att:'2,8 A',u:'A'},
+   "Étalonnage T° au niveau d'eau minimum (chauffe à 90 °C par les gicleurs, couvercle fermé)":{att:'90 °C ± 1 °C',u:'°C',min:89,max:91},
+   'Test sonde ultrason : ondes ultrasoniques (mini 70 %)':{att:'≥ 70 %',u:'%',min:70},
+   'Capacité des transducteurs ultrasoniques – carte droite':{att:'36 à 42 nF',u:'nF',min:36,max:42},'Courant absorbé final – carte droite':{att:'1,5 à 4 A',u:'A',min:1.5,max:4},'Fréquence des ultrasons – carte droite':{att:'34 à 38 kHz',u:'kHz',min:34,max:38},
+   'Capacité des transducteurs ultrasoniques – carte gauche':{att:'36 à 42 nF',u:'nF',min:36,max:42},'Courant absorbé final – carte gauche':{att:'1,5 à 4 A',u:'A',min:1.5,max:4},'Fréquence des ultrasons – carte gauche':{att:'34 à 38 kHz',u:'kHz',min:34,max:38},
+   'Force de cavitation avec sonde – fréquence':{att:'38 à 40 kHz',u:'kHz',min:38,max:40},'Force de cavitation avec sonde – intensité':{att:'80 à 100 %',u:'%',min:80,max:100}},
+  champs:[['Programme / n° de cycle','',''],['Dosage détergent – temps (s)','','s'],['Dosage détergent – volume (ml)','','ml'],['T° lavage sonde T1 (°C)','','°C'],['T° lavage sonde T2 (°C)','','°C'],
+   ['T° désinfection sonde T1 (°C)','','°C'],['T° désinfection sonde T2 (°C)','','°C'],['Résultat Tosi / Tosi Lumcheck','Conforme',''],
+   ['Lot Tosi / péremption','','',true],['Lot Tosi Lumcheck / péremption','','',true]]},
  autre:{get nom(){const e=document.getElementById('autreNom');return (e&&e.value.trim())||'Autre type de soudeuse'},ex:'Rubriques modifiables selon la machine',
   get titre(){return this.nom.toUpperCase()},get sections(){return AUTRE.sections},get champs(){return AUTRE.champs}}
 };
@@ -771,7 +812,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('.chip');if(!b)
 /* « Tout valider » par rubrique : pièces → Remplacé (2e/3e niveau → Contrôlé), inspections/nettoyages/contrôles → Contrôlé, Oui/Non → Oui */
 /* Pièces de 2e et 3e niveau : « Contrôlé » (à passer en « Remplacé » à la main si la pièce est changée) */
 const isLvl2=si=>{const s=TYPES[type].sections[si];return !!s&&/niveau/i.test(s[0])};
-function allOkValue(item,set,si){if(set==='yn')return'Oui';if(set==='ok')return'Conforme';if(si!=null&&isLvl2(si))return'Contrôlé';
+function allOkValue(item,set,si){if(set==='yn')return'Oui';if(set==='ok'||set==='cna')return'Conforme';if(si!=null&&isLvl2(si))return'Contrôlé';
   return /^(inspection|nettoyage|mise en route|contr[ôo]le|v[ée]rification|[ée]talonnage|synchronisation|calibration|r[ée]glage|essais?)/i.test(item.trim())?'Contrôlé':'Remplacé'}
 function syncAllOk(){const t=TYPES[type];document.querySelectorAll('[data-allok]').forEach(cb=>{const s=t.sections[+cb.dataset.allok];if(!s)return;
   const[, set,items]=s;cb.checked=items.length>0&&items.every(i=>choices[type+'|'+i]===allOkValue(i,set,+cb.dataset.allok))&&othLines(+cb.dataset.allok).every(o=>choices[o.k]===allOkValue(o.name,set,+cb.dataset.allok))})}
@@ -830,10 +871,10 @@ document.addEventListener('change',ev=>{const cb=ev.target.closest('[data-allok]
 
 /* SEALCHECK : peut être barré quand l'emballage ne permet pas le test */
 /* Lignes avec une valeur mesurée : plage lue dans le libellé (« … 6 à 8 mm ») */
-function vRange(i){const m=/(\d+(?:[.,]\d+)?)\s*à\s*(\d+(?:[.,]\d+)?)\s*mm\s*$/.exec(i);return m?{min:+m[1].replace(',','.'),max:+m[2].replace(',','.'),u:'mm'}:null}
-function vOut(i,val){const r=vRange(i),n=parseFloat(String(val||'').replace(',','.'));return !!(r&&!isNaN(n)&&(n<r.min||n>r.max))}
+function vRange(i){const tv=TYPES[type]&&TYPES[type].val&&TYPES[type].val[i];if(tv)return{min:tv.min??null,max:tv.max??null,u:tv.u||'',att:tv.att||''};const m=/(\d+(?:[.,]\d+)?)\s*à\s*(\d+(?:[.,]\d+)?)\s*mm\s*$/.exec(i);return m?{min:+m[1].replace(',','.'),max:+m[2].replace(',','.'),u:'mm',att:''}:null}
+function vOut(i,val){const r=vRange(i),n=parseFloat(String(val||'').replace(',','.'));return !!(r&&!isNaN(n)&&((r.min!=null&&n<r.min)||(r.max!=null&&n>r.max)))}
 function vInHTML(i,key){const r=vRange(i);if(!r)return'';const val=choices['v|'+key]||'';
-  return `<span class="vin"><input class="mono${vOut(i,val)?' vout':''}" data-vk="${esc(key)}" data-vl="${esc(i)}" inputmode="decimal" placeholder="valeur" value="${esc(val)}" aria-label="Valeur mesurée (${r.u})"> ${r.u}</span>`}
+  return `<span class="vin">${r.att?`<small class="vatt">${esc(r.att)}</small>`:''}<input class="mono${vOut(i,val)?' vout':''}" data-vk="${esc(key)}" data-vl="${esc(i)}" inputmode="decimal" placeholder="valeur" value="${esc(val)}" aria-label="Valeur mesurée${r.u?' ('+r.u+')':''}${r.att?', attendu '+r.att:''}"> ${r.u}</span>`}
 document.addEventListener('input',ev=>{const k=ev.target.dataset&&ev.target.dataset.vk;if(!k)return;choices['v|'+k]=ev.target.value.trim()||undefined;ev.target.classList.toggle('vout',vOut(ev.target.dataset.vl,ev.target.value))});
 function labelHTML(i){if(!i.includes('SEALCHECK'))return esc(i);const off=!!choices.sealNA;
   return esc(i.replace('SEALCHECK',''))+`<span class="${off?'seal-off':''}">SEALCHECK</span><button type="button" class="seal-btn" id="sealBtn" aria-pressed="${off}">${off?'SEALCHECK non réalisable':'Barrer SEALCHECK'}</button>`}
@@ -853,18 +894,19 @@ let MES={};
 function newEmb(t){return TYPES[t].champs.map(([,d,,com])=>com?null:d)}
 function initMes(){MES={};Object.keys(TYPES).forEach(t=>MES[t]={emb:[newEmb(t)],com:TYPES[t].champs.map(([,d,,com])=>com?d:null)})}
 initMes();
-function mesHTML(){const t=TYPES[type],S=MES[type],inp=(id,l,val,i,attr)=>`<div class="f"><label for="${id}">${esc(l)}</label><input id="${id}" class="mono" value="${esc(val??'')}" ${attr} inputmode="${i?'decimal':'text'}" ${i?'':'placeholder="BOP, ULTRA…"'}></div>`;
+function mesHTML(){const t=TYPES[type],S=MES[type],inp=(id,l,val,i,attr)=>`<div class="f"><label for="${id}">${esc(l)}</label><input id="${id}" class="mono" value="${esc(val??'')}" ${attr} inputmode="${i&&t.champs[i][2]?'decimal':'text'}" ${i?'':`placeholder="${esc(t.blocPh||'BOP, ULTRA…')}"`}></div>`;const BL=t.bloc||'Emballage';
   const com=t.champs.map((c,i)=>c[3]?inp(`mc_${type}_${i}`,c[0],S.com[i],i,`data-com="${i}"`):'').join('');
-  return (com?`<div class="grid">${com}</div>`:'')+S.emb.map((vals,b)=>`<div class="emb"><div class="emb-h"><b>Emballage ${b+1}</b>${S.emb.length>1?`<button type="button" class="link" data-rmemb="${b}">Retirer</button>`:''}</div><div class="grid">`+
+  return (com?`<div class="grid">${com}</div>`:'')+S.emb.map((vals,b)=>`<div class="emb"><div class="emb-h"><b>${BL} ${b+1}</b>${S.emb.length>1?`<button type="button" class="link" data-rmemb="${b}">Retirer</button>`:''}</div><div class="grid">`+
     t.champs.map((c,i)=>c[3]?'':inp(`m_${type}_${b}_${i}`,c[0],vals[i],i,`data-emb="${b}" data-i="${i}"`)).join('')+'</div></div>').join('')+
-    `<div><button type="button" class="btn btn-line" id="addEmb">Ajouter un emballage</button></div>`}
+    `<div><button type="button" class="btn btn-line" id="addEmb">Ajouter ${BL==='Cycle'?'un cycle':'un emballage'}</button></div>`}
 $('dyn').addEventListener('input',ev=>{const d=ev.target.dataset;if(d.emb!=null)MES[type].emb[+d.emb][+d.i]=ev.target.value;else if(d.com!=null)MES[type].com[+d.com]=ev.target.value});
 $('dyn').addEventListener('click',ev=>{
   if(ev.target.closest('#addEmb')){const S=MES[type],nb=newEmb(type);nb[0]='';S.emb.push(nb);$('mesBody').innerHTML=mesHTML();markAuto();const f=$(`m_${type}_${S.emb.length-1}_0`);f&&f.focus();return}
   const r=ev.target.closest('[data-rmemb]');if(!r)return;
   if(!r.dataset.armed){r.dataset.armed=1;r.textContent='Confirmer';setTimeout(()=>{if(r.isConnected){delete r.dataset.armed;r.textContent='Retirer'}},4000);return}
   MES[type].emb.splice(+r.dataset.rmemb,1);AUTO.clear();$('mesBody').innerHTML=mesHTML();markAuto()});
-$('typeSel').addEventListener('click',ev=>{const b=ev.target.closest('[data-type]');if(!b||b.dataset.type===type)return;type=b.dataset.type;renderType();applyCfg()});
+$('typeSel').addEventListener('click',ev=>{const b=ev.target.closest('[data-type]');if(!b||b.dataset.type===type)return;type=b.dataset.type;
+  {const f=$('fab'),def=TYPES[type].fab||'HAWO';if(!f.value.trim()||f.value==='HAWO'||f.value==='MEDISAFE')f.value=def}renderType();applyCfg()});
 document.querySelector('[data-key="conforme"]').innerHTML=chipsHTML('conforme','ok');
 /* Numéro provisoire : AAAA-S provisoire tant que le numéro définitif n'est pas connu */
 let riSaved='';
@@ -972,7 +1014,7 @@ function buildPdf(){
       doc.setFont('helvetica','italic');doc.setFontSize(8);doc.text('(non réalisable selon emballage)',x0+sw+2,ty)}
     else doc.text(ll,IX,ty,{lineHeightFactor:1.25});
     let x=cx;const py=y+rh/2-2.8;
-    if(mv){const bad=vOut(label,mv.v),tx=mv.v?String(mv.v).replace('.',',')+' mm':'— mm';doc.setDrawColor(...(bad?[179,38,30]:LINE));doc.roundedRect(x,py-0.4,23,6.4,1.2,1.2,'S');
+    if(mv){const ru=(vRange(mv.i||label)||{}).u||'',bad=vOut(mv.i||label,mv.v),tx=(mv.v?String(mv.v).replace('.',','):'—')+(ru?' '+ru:'');doc.setDrawColor(...(bad?[179,38,30]:LINE));doc.roundedRect(x,py-0.4,23,6.4,1.2,1.2,'S');
       doc.setFont('helvetica',mv.v?'bold':'normal');doc.setFontSize(9);doc.setTextColor(...(bad?[179,38,30]:mv.v?FG:[160,166,175]));doc.text(tx,x+11.5,py+3.9,{align:'center'});x+=27}
     opts.forEach(o=>{const on=val===o.t;doc.setFont('helvetica','bold');doc.setFontSize(8);
       if(on){doc.setFillColor(...COL[o.c]);doc.roundedRect(x,py,o.w,5.6,2.8,2.8,'F');doc.setTextColor(255)}
@@ -994,16 +1036,16 @@ function buildPdf(){
   if(CFG.logo){const L=$('hLogo'),nw=L.naturalWidth||1,nh=L.naturalHeight||1;let lw=Math.min(CFG.logoW||35,CW),lh=lw*nh/nw;if(lh>32){lh=32;lw=lh*nw/nh}
     const lx={gauche:M,centre:(W-lw)/2,droite:M+CW-lw}[CFG.logoPos||'gauche'];doc.addImage(CFG.logo,'JPEG',lx,y,lw,lh);y+=lh+5}
   doc.setFont('helvetica','bold');doc.setFontSize(13);doc.setTextColor(...FG);
-  doc.splitTextToSize(PRET?(CFG.titrePret||CFG.titre):CFG.titre,CW).forEach(l=>{doc.text(l,W/2,y,{align:'center'});y+=6});
+  doc.splitTextToSize(PRET?(CFG.titrePret||CFG.titre):(t.titreRap||CFG.titre),CW).forEach(l=>{doc.text(l,W/2,y,{align:'center'});y+=6});
   doc.setTextColor(...NAVY);doc.setFontSize(10.5);doc.text(t.titre,W/2,y,{align:'center'});y+=4.6;
-  doc.setTextColor(...MUTED);doc.setFont('helvetica','normal');doc.setFontSize(8.5);{const nm=PRET?(CFG.normePret||CFG.norme):CFG.norme;if(nm)doc.text(nm,W/2,y,{align:'center'})}y+=6;
+  doc.setTextColor(...MUTED);doc.setFont('helvetica','normal');doc.setFontSize(8.5);{const nm=PRET?(CFG.normePret||CFG.norme):(t.normeRap||CFG.norme);if(nm)doc.text(nm,W/2,y,{align:'center'})}y+=6;
   if(isProv()){doc.setFillColor(253,240,225);doc.setDrawColor(180,91,8);doc.roundedRect(M,y,CW,8,2,2,'FD');doc.setTextColor(180,91,8);doc.setFont('helvetica','bold');doc.setFontSize(9);
     doc.text('RAPPORT PROVISOIRE – le rapport définitif, avec son numéro, sera transmis ultérieurement.',W/2,y+5.2,{align:'center'});y+=12}
 
   if(!PRET){
   open(nn(),'Type de rapport');fields([['Type de machine',t.nom],['N° de rapport (RI)',riVal()],["Date d'intervention",fmtD(v('date'))]],3);close();
   open(nn(),'Client');fields([['Client',v('client')],['Contact',v('contact')],['Adresse',v('adresse')],['Code postal / Ville',v('cpville')]],4);close();
-  open(nn(),'Information machine');fields([['Fabricant',v('fab')],['Modèle',v('modele')],['N° de série',v('sn')],['Version software',v('soft')],['Date de fabrication',v('dfab')],['Compteur',v('compteur')]],3);close();
+  open(nn(),'Information machine');fields([['Fabricant',v('fab')],['Modèle',v('modele')],['N° de série',v('sn')],...(type==='bac'?[["N° d'inventaire",v('inv')]]:[]),['Version software',v('soft')],['Date de fabrication',v('dfab')],['Compteur',v('compteur')]],type==='bac'?4:3);close();
   open(nn(),'Équipement de mesure utilisé');const used=EQ.filter(e=>sel.has(e.id));
   if(!used.length){doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(150);doc.text('Aucun appareil sélectionné',IX,y+4);y+=7}
   used.forEach((e,i)=>{pageCheck(11);if(i){doc.setDrawColor(...LINE);doc.line(IX,y,IX+IW,y)}
@@ -1025,17 +1067,17 @@ function buildPdf(){
     else cols.forEach(([lb,tx])=>{pageCheck(10);doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(...NAVY);doc.text(lb,IX,y+3);y+=5;
       doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(...FG);doc.splitTextToSize(tx||'—',IW-4).forEach(l=>{pageCheck(5);doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(...FG);doc.text(l,IX+2,y+3.5);y+=4.6});y+=2});
     close()}
-  t.sections.forEach(([nom,set,items],si)=>{open(nn(),nom);items.forEach((i,k)=>qcm(i,set,choices[type+'|'+i],k===0,vRange(i)?{v:choices['v|'+type+'|'+i]}:null));
+  t.sections.forEach(([nom,set,items],si)=>{open(nn(),nom);items.forEach((i,k)=>qcm(i+((vRange(i)||{}).att?` (attendu : ${vRange(i).att.replace(/≥\s*/g,'mini ').replace(/≤\s*/g,'maxi ')})`:''),set,choices[type+'|'+i],k===0,vRange(i)?{v:choices['v|'+type+'|'+i],i}:null));
     othList(si).forEach(o=>{const v=choices[othKey(si,o.id)],tx=(o.txt||'').trim();if(!o.name.trim()&&!v&&!tx)return;qcm(o.name.trim()||'(ligne sans intitulé)',set,v,!items.length);
       if(tx){doc.setFont('helvetica','italic');doc.setFontSize(8.5);const tl=doc.splitTextToSize(tx,IW-4);pageCheck(tl.length*3.8+2);doc.setTextColor(...MUTED);doc.text(tl,IX+3,y+1.6,{lineHeightFactor:1.25});y+=tl.length*3.8+2}});close()});
   /* Relevés : unité après la valeur, tolérance dans le libellé, un encadré par emballage */
   const S=MES[type],lab=l=>l.replace(/ \(([^)]*)\)/,(m,g)=>{const tol=g.split(',').map(s=>s.trim()).filter(s=>s.includes('±'));return tol.length?` (${tol.join(', ')})`:''});
   const withU=(val,u)=>{if(choices.mesNA)return 'N/A';val=(val||'').trim();return val?(u&&!val.toLowerCase().endsWith(u.toLowerCase())?`${val} ${u}`:val):''};
-  open(nn(),'Relevés de mesures'+(choices.mesNA?' – non applicable':S.emb.length>1?` – ${S.emb.length} emballages`:''));
+  open(nn(),'Relevés de mesures'+(choices.mesNA?' – non applicable':S.emb.length>1?` – ${S.emb.length} ${(t.bloc||'emballage').toLowerCase()}s`:''));
   const com=t.champs.map((c,i)=>c[3]?[lab(c[0]),withU(S.com[i],c[2])]:null).filter(Boolean);if(com.length)fields(com,4);
   S.emb.forEach((vals,b)=>{const ps=t.champs.map((c,i)=>(c[3]||i===0)?null:[lab(c[0]),withU(vals[i],c[2])]).filter(Boolean);
     pageCheck(Math.ceil(ps.length/4)*15+12);const y0=y;
-    doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(...NAVY);doc.text(`Emballage ${b+1}`+(vals[0]?` – ${vals[0]}`:''),IX+3,y+5.2);y+=8;
+    doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(...NAVY);doc.text(`${t.bloc||'Emballage'} ${b+1}`+(vals[0]?` – ${vals[0]}`:''),IX+3,y+5.2);y+=8;
     fields(ps,4,IX+3,IW-6);y+=0.5;doc.setDrawColor(...LINE);doc.roundedRect(IX,y0,IW,y-y0,1.6,1.6,'S');y+=3});
   y-=1;close();
   open(nn(),'Remarques / divers');doc.setFont('helvetica','normal');doc.setFontSize(9.5);
@@ -1130,7 +1172,7 @@ function valReport(){const t=TYPES[type],S=MES[type],miss=[],warn=[];
   if(!isProv()&&!$('ri').value.trim())miss.push('N° de rapport (ou cochez « rapport provisoire »)');
   [['client','Client'],['modele','Modèle'],['sn','N° de série'],['date',"Date d'intervention"]].forEach(([id,l])=>{if(!$(id).value.trim())miss.push(l)});
   if(!choices.conforme)miss.push('Conformité de l\'appareil');
-  const nr=[];t.sections.forEach(([,set,items],si)=>{items.forEach(i=>{if(!choices[type+'|'+i])nr.push(i);if(vRange(i)){const mv=choices['v|'+type+'|'+i],r=vRange(i);if(!mv)warn.push(`Valeur non saisie : ${i}`);else if(vOut(i,mv))warn.push(`Valeur hors tolérance (${r.min} à ${r.max} mm) : ${mv} mm – ${i}`)}});
+  const nr=[];t.sections.forEach(([,set,items],si)=>{items.forEach(i=>{if(!choices[type+'|'+i])nr.push(i);if(vRange(i)){const mv=choices['v|'+type+'|'+i],r=vRange(i);if(!mv)warn.push(`Valeur non saisie : ${i}`);else if(vOut(i,mv))warn.push(`Valeur hors tolérance (${r.att||(r.min+' à '+r.max+' '+r.u)}) : ${mv} ${r.u} – ${i}`)}});
     othList(si).forEach(o=>{const v=choices[othKey(si,o.id)];if(!o.name.trim()&&(v||(o.txt||'').trim()))warn.push('Une ligne ajoutée n\'a pas d\'intitulé');else if(o.name.trim()&&!v)nr.push(o.name.trim())})});
   if(nr.length)warn.push(`${nr.length} point(s) de contrôle non renseigné(s) : ${nr.slice(0,6).join(', ')}${nr.length>6?'…':''}`);
   if(!sel.size)warn.push('Aucun appareil de mesure sélectionné');
@@ -1145,7 +1187,7 @@ function valReport(){const t=TYPES[type],S=MES[type],miss=[],warn=[];
   if(miss.length)h+=`<div class="notice bad"><b>Informations manquantes</b><ul>${miss.map(m=>`<li>${esc(m)}</li>`).join('')}</ul></div>`;
   if(warn.length)h+=`<div class="notice warn"><b>À vérifier</b><ul>${warn.map(m=>`<li>${esc(m)}</li>`).join('')}</ul></div>`;
   if(!h)h='<div class="notice ok"><b>Le rapport est complet.</b></div>';
-  h+=`<div class="empty">Rapport ${esc(riVal()||'sans numéro')} · ${esc($('client').value||'client non renseigné')} · ${esc(TYPES[type].nom)} · ${S.emb.length} emballage(s)</div>`;
+  h+=`<div class="empty">Rapport ${esc(riVal()||'sans numéro')} · ${esc($('client').value||'client non renseigné')} · ${esc(TYPES[type].nom)} · ${S.emb.length} ${(TYPES[type].bloc||'emballage').toLowerCase()}(s)</div>`;
   $('valBody').innerHTML=h;$('valChk').checked=false;$('valGo').disabled=true;if(!$('valNom').value)$('valNom').value=$('techNom').value;
   $('valModal').hidden=false;$('valChk').focus()}
 let VALID=null;
@@ -1192,13 +1234,13 @@ Règles :
 - Ne recopie que ce qui est écrit dans les notes. N'invente rien. Si une information est absente, mets null (ou omets la clé).
 - Si un mot ou un chiffre est difficile à lire, donne ta meilleure lecture et ajoute une phrase courte dans "doutes" (ex. "N° de série : 438780 ou 438786 ?").
 - Abréviations courantes : RAS/OK/✓ = Contrôlé ou Oui ; "chgt", "rempl.", "neuf" = Remplacé ; "NC" = Non conforme ; "C" = Conforme.
-- Choisis le type de machine : "defil" (thermosoudeuse à défilement, ex. HM3010DCV : courroies, galet, vitesse en m/min) ou "impul" (thermosoudeuse impulsion, ex. HM660ASV : mâchoires, ruban de chauffe, ts/tc) ou "sach" (thermosoudeuse de fabrication sachets, ex. HM8000ASV : rouleaux d'avancement, couteau, longueur de coupe).
+- Choisis le type de machine : "defil" (thermosoudeuse à défilement, ex. HM3010DCV : courroies, galet, vitesse en m/min) ou "impul" (thermosoudeuse impulsion, ex. HM660ASV : mâchoires, ruban de chauffe, ts/tc) ou "sach" (thermosoudeuse de fabrication sachets, ex. HM8000ASV : rouleaux d'avancement, couteau, longueur de coupe) ou "bac" (bac / laveur à ultrasons MEDISAFE SI PCF : carte PCF, test en eau, cartes XP, cavitation).
 - Pour points_de_controle et releves, utilise EXACTEMENT les libellés et valeurs fournis ci-dessous. Valeurs numériques sans unité, point décimal.
 - Dates au format AAAA-MM-JJ (date d'intervention) et AAAA-MM (prochaine révision).
 Définition des types :
 ${JSON.stringify(T)}
 Réponds avec uniquement ce JSON :
-{"type":"defil|impul|sach","ri":null,"date":null,"client":null,"contact":null,"adresse":null,"cp_ville":null,"fabricant":null,"modele":null,"numero_serie":null,"version_software":null,"date_fabrication":null,"compteur":null,"defaut_signale":"PRÉVENTIF|CURATIF|AUTRE|null","defaut_constate":null,
+{"type":"defil|impul|sach|bac","ri":null,"date":null,"client":null,"contact":null,"adresse":null,"cp_ville":null,"fabricant":null,"modele":null,"numero_serie":null,"version_software":null,"date_fabrication":null,"compteur":null,"defaut_signale":"PRÉVENTIF|CURATIF|AUTRE|null","defaut_constate":null,
 "points_de_controle":{"<libellé exact>":"<valeur possible exacte>"},"sealcheck_non_realisable":false,
 "emballages":[{"<libellé de relevé par emballage>":"valeur"}],"releves_communs":{"<libellé>":"valeur"},
 "remarques":null,"conformite":"Conforme|Non conforme|null","prochaine_revision":null,"technicien":null,"doutes":["..."]}`}
@@ -1905,7 +1947,7 @@ const nz=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUppe
 const pret=()=>typeof kind!=='undefined'&&kind==='pret';
 /** Modèles HAWO « …DC… » : à défilement ; autres HM… : à impulsion ; sinon type inchangé. */
 const guess=m=>{const x=String(m||'').toUpperCase().replace(/\s+/g,'');const k=window.modeleType&&window.modeleType(m);if(k)return k;
-  return /^HM8000/.test(x)?'sach':/DC/.test(x)||/^HM\d+D$/.test(x)||/^(HD|HPL|ECOPA)/.test(x)?'defil':/^HM\d/.test(x)?'impul':''};
+  return /^HM8000/.test(x)?'sach':/MEDISAFE|^SI(PCF|DIGITAL)|^SISA/.test(x)?'bac':/DC/.test(x)||/^HM\d+D$/.test(x)||/^(HD|HPL|ECOPA)/.test(x)?'defil':/^HM\d/.test(x)?'impul':''};
 async function refresh(force){const A=window.__gmaoApi;if(!A||loading)return;if(!force&&M.length&&Date.now()-at<6e5)return;loading=true;
   try{const t=await A.token();if(!t)return;
     const r=await fetch(A.url+'/rest/v1/rpc/machines_connues',{method:'POST',headers:{apikey:A.key,Authorization:'Bearer '+t,'Content-Type':'application/json'},body:'{}'});
@@ -2102,13 +2144,13 @@ window.__gmaoMachines={refresh,render,list:()=>M};
   paint()})();
 /* ===== Modèle de soudeuse : menu déroulant selon le type (défilement / impulsion), modèles ajoutés gardés sur l'appareil =====
    HM8000ASV : thermosoudeuse de fabrication sachets. « Autre type de soudeuse » et soudeuse de prêt : saisie libre. */
-(()=>{const BASE={defil:['HM3010DCV','HM3020DCV','HM880DCV','HM850DCV','HM950DCV','HM780DCV','HM500D','HD680','HM4000','HPL3000','ECOPAK03','ECOPAK05','ECOPAK06','ECOPAK07'],impul:['HM500ASV','HM660ASV'],sach:['HM8000ASV']};
+(()=>{const BASE={defil:['HM3010DCV','HM3020DCV','HM880DCV','HM850DCV','HM950DCV','HM780DCV','HM500D','HD680','HM4000','HPL3000','ECOPAK03','ECOPAK05','ECOPAK06','ECOPAK07'],impul:['HM500ASV','HM660ASV'],sach:['HM8000ASV'],bac:['SI PCF','SI DIGITAL','SISA']};
   const MK='ssti_modeles',nz=x=>String(x||'').toUpperCase().replace(/\s+/g,'');
-  let ADD=(()=>{try{const v=JSON.parse(localStorage.getItem(MK));if(v&&typeof v==='object')return{defil:[],impul:[],sach:[],...v}}catch(e){}return{defil:[],impul:[],sach:[]}})();
+  let ADD=(()=>{try{const v=JSON.parse(localStorage.getItem(MK));if(v&&typeof v==='object')return{defil:[],impul:[],sach:[],bac:[],...v}}catch(e){}return{defil:[],impul:[],sach:[],bac:[]}})();
   const list=t=>[...(BASE[t]||[]),...(ADD[t]||[])];
-  window.modeleType=m=>{const x=nz(m);if(!x)return'';return ['defil','impul','sach'].find(t=>list(t).some(y=>nz(y)===x))||''};
+  window.modeleType=m=>{const x=nz(m);if(!x)return'';return ['defil','impul','sach','bac'].find(t=>list(t).some(y=>nz(y)===x))||''};
   const S=$('modeleSel'),I=$('modele');
-  const on=()=>(type==='defil'||type==='impul'||type==='sach')&&!(typeof kind!=='undefined'&&kind==='pret');
+  const on=()=>(type==='defil'||type==='impul'||type==='sach'||type==='bac')&&!(typeof kind!=='undefined'&&kind==='pret');
   let last=null,lastT=null,free=false;
   function paint(){last=I.value;lastT=type+(typeof kind!=='undefined'?kind:'');if(!on()){S.hidden=true;I.hidden=false;return}
     const L=list(type),cur=I.value.trim(),hit=L.find(y=>nz(y)===nz(cur));
@@ -2120,7 +2162,7 @@ window.__gmaoMachines={refresh,render,list:()=>M};
   S.addEventListener('change',()=>{const v=S.value;
     if(v==='__autre'){free=true;if(window.modeleType(I.value))set('');paint();I.focus();return}
     free=false;
-    if(v==='__add'){const n=(prompt('Nouveau modèle de '+(type==='defil'?'soudeuse à défilement':type==='sach'?'soudeuse de fabrication sachets':'soudeuse impulsion')+' (ex. HM3030DCV, chiffres collés aux lettres) :')||'').replace(/\s+/g,'');
+    if(v==='__add'){const n=(prompt('Nouveau modèle de '+(type==='defil'?'soudeuse à défilement':type==='sach'?'soudeuse de fabrication sachets':type==='bac'?'bac à ultrasons':'soudeuse impulsion')+' (ex. HM3030DCV, chiffres collés aux lettres) :')||'').replace(/\s+/g,'');
       if(!n){paint();return}
       if(!list(type).some(y=>nz(y)===nz(n))){ADD[type]=[...(ADD[type]||[]),n];try{localStorage.setItem(MK,JSON.stringify(ADD))}catch(e){}toast('Modèle '+n+' ajouté à la liste')}
       set(n);paint();scheduleDraft();return}
@@ -2139,7 +2181,7 @@ window.__gmaoMachines={refresh,render,list:()=>M};
 /* ===== Préventif : toutes les rubriques de contrôle remplies d'office (défilement, impulsion, fabrication sachets), chaque ligne reste modifiable =====
    Seules les lignes encore vides sont remplies. En repassant en curatif/autre, les réponses mises d'office et non modifiées sont retirées. */
 (()=>{let AUTOP=new Map();
-  const ok=()=>$('defSig').value==='PRÉVENTIF'&&(type==='defil'||type==='impul'||type==='sach')&&!(typeof kind!=='undefined'&&kind==='pret');
+  const ok=()=>$('defSig').value==='PRÉVENTIF'&&(type==='defil'||type==='impul'||type==='sach'||type==='bac')&&!(typeof kind!=='undefined'&&kind==='pret');
   function lines(){const out=[];TYPES[type].sections.forEach(([,set,items],si)=>{items.forEach(i=>out.push([type+'|'+i,allOkValue(i,set,si)]));othLines(si).forEach(o=>out.push([o.k,allOkValue(o.name,set,si)]))});return out}
   function repaint(){document.querySelectorAll('#dyn .chip').forEach(x=>x.setAttribute('aria-pressed',choices[x.dataset.k]===x.dataset.v));syncAllOk()}
   function fill(){if(!ok())return 0;let n=0;lines().forEach(([k,v])=>{if(choices[k])return;choices[k]=v;AUTOP.set(k,v);AUTO.delete('k:'+k);n++});if(n){repaint();scheduleDraft()}return n}
@@ -2173,11 +2215,11 @@ function resume(d){const f=d.f||{},ch=d.choices||{},oth=d.OTHERS||{},L=[],rep=[]
   Object.entries(ch).forEach(([k,val])=>{if(!val||k==='conforme'||k.startsWith('v|'))return;const p=k.split('|');let nom;
     if(p.length===4&&p[1]==='autre'){const o=((oth[p[0]]||{})[p[2]]||[]).find(o=>String(o.id)===p[3]);nom=o&&o.name&&o.name.trim();if(nom&&o.txt&&o.txt.trim())nom+=' ('+o.txt.trim()+')'}
     else nom=p.slice(1).join('|');
-    if(!nom)return;if(val==='Remplacé')rep.push(nom);else if(val==='Non')nok.push(nom)});
+    if(!nom)return;if(val==='Remplacé')rep.push(nom);else if(val==='Non'||val==='Non conforme')nok.push(nom)});
   if(f.defSig)L.push('Intervention : '+f.defSig.toLowerCase()+(f.defCons&&f.defCons.trim()&&f.defCons.trim()!=='Idem'?' – '+f.defCons.trim():''));
   if(f.compteur)L.push('Compteur : '+f.compteur);
   if(rep.length)L.push('Pièces remplacées : '+rep.join(', ')+'.');
-  if(nok.length)L.push('Points relevés « Non » : '+nok.join(', ')+'.');
+  if(nok.length)L.push('Points relevés « Non » / non conformes : '+nok.join(', ')+'.');
   if(f.garMod&&f.garMod.trim())L.push('Déjà repris sous garantie'+(f.garRi?' (rapport '+f.garRi+')':'')+' : '+f.garMod.trim());
   if(f.rem&&f.rem.trim()&&f.rem.trim()!==REM_PREV)L.push('Remarques : '+f.rem.trim());
   if(ch.conforme)L.push('Conclusion : appareil '+ch.conforme.toLowerCase()+'.');
