@@ -673,6 +673,8 @@ const CONFIG_DEFAUT=JSON.parse(document.getElementById('cfgData').textContent);
 /* Version du formulaire (historique : README « Versions », archivée dans Drive depuis la page Aide de la GMAO). À augmenter à chaque nouvelle version validée par VAL. */
 const VERSION_FORMULAIRE='V1';
 /* Rapports ayant leur propre version (indiquée sur le modèle d'origine) : HM8000ASV = « Hm8000-ver1.0 » */
+/* Remarques / divers par défaut selon le type de rapport */
+function remDef(){return (TYPES[type]&&TYPES[type].rem)||"Remplacement des éléments d'usure inclus au préventif."}
 const VERSION_TYPE={sach:'Hm8000-ver1.0',bac:'SI PCF Edition 1.2'};
 function verForm(){const k=typeof kind!=='undefined'&&kind==='pret'?'':VERSION_TYPE[type];return k||'Form. '+VERSION_FORMULAIRE}
 const CFG_PRET={titrePret:'RAPPORT SOUDEUSE DE PRÊT – REQUALIFICATION OPÉRATIONNELLE',normePret:'Selon NF EN 11607-2',docRef_pret:'SSTI RSP',docVer_pret:'1.0'};
@@ -724,7 +726,9 @@ const TYPES={
    ['Contrôles','yn',['Vérification température','Étalonnage machine température','Vérification qualité de soudure','Contrôle de la pression (> 350 N)','Contrôle longueur de coupe','Essais coupe manuelle + coupe automatique']]],
   champs:[["Type d'emballage",'BOP',''],['T° consigne (°C)','180','°C'],['T° mesurée (°C)','','°C'],['ts – temps de soudure (s)','2','s'],['tc – temps de refroidissement (s ou ECO)','ECO',''],['Pression mesurée (N, > 350 N)','','N'],['Longueur de coupe consigne (mm)','1000','mm'],['Longueur de coupe mesurée (mm)','','mm']]},
  bac:{nom:'Bac à ultrasons MEDISAFE SI PCF',ex:'Laveur à ultrasons – ex. SI PCF Da Vinci',titre:'BAC À ULTRASONS MEDISAFE SI PCF',fab:'MEDISAFE',bloc:'Cycle',blocPh:'P6 Da Vinci',blocNum:1,
-  titreRap:"RAPPORT D'INTERVENTION – MAINTENANCE PRÉVENTIVE ET QUALIFICATION",normeRap:'Efficacité de nettoyage selon ISO 15883-1 §6.10',
+  titreRap:"RAPPORT D'INTERVENTION – MAINTENANCE PRÉVENTIVE ET QUALIFICATION",
+  /* Texte de départ de « Remarques / divers » (repris du rapport 2025-CHRO1013/01), à corriger à chaque rapport */
+  rem:"Action : étalonnage T° + étalonnage I(A) transducteurs + essais en mode technique + essais cycle client avec contrôle efficacité (Tosi + Tosi Lumcheck) + qualification P6 Da Vinci cycle n° 6875 + P1 cycle n° 6876.\n- Tosi Lumcheck lot n° 800481, exp. 01.2026\n- Tosi lot n° 702588, exp. 05.2026\nTuyau d'irrigation : joint torique manquant (fuite), rénovation du tuyau et ajout d'un joint torique.\nRemarque : ",normeRap:'Efficacité de nettoyage selon ISO 15883-1 §6.10',
   sections:[
    ['Contrôles de la carte PCF','cna',['Contrôle du 5 V en sortie de transformateur et sur rail',"Tension des capteurs de niveau d'eau (pin 2)",'Contrôle du clavier',"Contrôle et réglage de la date et de l'heure","Contrôle de l'impression du bon numéro de série"]],
    ['Test en eau','cna',['Contrôle des fuites','Contrôle du verrou de couvercle','Contrôle du sens de rotation de la pompe',
@@ -906,7 +910,8 @@ $('dyn').addEventListener('click',ev=>{
   if(!r.dataset.armed){r.dataset.armed=1;r.textContent='Confirmer';setTimeout(()=>{if(r.isConnected){delete r.dataset.armed;r.textContent='Retirer'}},4000);return}
   MES[type].emb.splice(+r.dataset.rmemb,1);AUTO.clear();$('mesBody').innerHTML=mesHTML();markAuto()});
 $('typeSel').addEventListener('click',ev=>{const b=ev.target.closest('[data-type]');if(!b||b.dataset.type===type)return;type=b.dataset.type;
-  {const f=$('fab'),def=TYPES[type].fab||'HAWO';if(!f.value.trim()||f.value==='HAWO'||f.value==='MEDISAFE')f.value=def}renderType();applyCfg()});
+  {const f=$('fab'),def=TYPES[type].fab||'HAWO';if(!f.value.trim()||f.value==='HAWO'||f.value==='MEDISAFE')f.value=def}
+  {const r=$('rem'),cur=r.value.trim();if(!cur||Object.values(TYPES).some(x=>x.rem&&x.rem.trim()===cur)||cur==="Remplacement des éléments d'usure inclus au préventif.")r.value=remDef()}renderType();applyCfg()});
 document.querySelector('[data-key="conforme"]').innerHTML=chipsHTML('conforme','ok');
 /* Numéro provisoire : AAAA-S provisoire tant que le numéro définitif n'est pas connu */
 let riSaved='';
@@ -939,7 +944,7 @@ $('btnReset').onclick=function(){const b=this;
   if(!b.dataset.armed){b.dataset.armed=1;b.textContent='Confirmer : tout effacer';setTimeout(()=>{delete b.dataset.armed;b.textContent='Nouveau rapport'},4000);return}
   delete b.dataset.armed;b.textContent='Nouveau rapport';
   document.querySelectorAll('main input:not([type=checkbox]):not([id^=n]):not([id^=ech_])').forEach(i=>{if(!i.closest('#dyn'))i.value=''});
-  $('fab').value='HAWO';$('defCons').value='Idem';$('defSig').selectedIndex=0;$('rem').value="Remplacement des éléments d'usure inclus au préventif.";
+  $('fab').value='HAWO';$('defCons').value='Idem';$('defSig').selectedIndex=0;$('rem').value=remDef();
   $('date').value=new Date().toISOString().slice(0,10);choices={};sel.clear();initMes();AUTO.clear();OCR_DOUTES=[];VALID=null;pads.forEach(p=>p.clear());PHOTOS=[];DOCS=[];renderMedia();
   renderType();renderEq();document.querySelector('[data-key="conforme"]').innerHTML=chipsHTML('conforme','ok');$('riProv').checked=false;riSaved='';syncRi();
   window.scrollTo({top:0});toast('Formulaire vidé')};
@@ -2291,7 +2296,7 @@ $('sn').addEventListener('input',check);
 
 /* Rapport rappelé, rubrique effacée, nouveau rapport, changement intervention / prêt */
 {const ad=applyDraft;applyDraft=function(d){ad(d);paint()}}
-{const cs=clearSection;clearSection=function(s){cs(s);if(s.querySelector('#mesBody')){delete choices.mesNA;$('mesBody').innerHTML=mesHTML();markAuto()}if(s.contains($('garBox'))){FOUND=[];$('garList').innerHTML='';$('garSn').value='';paint()}}}
+{const cs=clearSection;clearSection=function(s){cs(s);if(s.querySelector('#rem'))$('rem').value=remDef();if(s.querySelector('#mesBody')){delete choices.mesNA;$('mesBody').innerHTML=mesHTML();markAuto()}if(s.contains($('garBox'))){FOUND=[];$('garList').innerHTML='';$('garSn').value='';paint()}}}
 {const nr=window.newReport;window.newReport=function(){nr.apply(this,arguments);$('garantie').checked=false;['garQ','garRi','garDate','garSn','garPrev','garMod'].forEach(id=>$(id).value='');FOUND=[];$('garList').innerHTML='';paint();scheduleDraft()}}
 document.addEventListener('click',e=>{if(e.target.closest('#kindSel [data-kind]'))setTimeout(paint,0)});
 paint();
