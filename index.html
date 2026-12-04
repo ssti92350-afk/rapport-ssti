@@ -176,6 +176,10 @@ main section{scroll-margin-top:110px}
 .gmao-box .gb-form{display:flex;gap:6px;flex-wrap:wrap}.gmao-box .gb-form input{flex:1;min-width:150px}.gmao-box .gb-a{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .oth .keep{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);cursor:pointer}.oth .keep input{width:auto;padding:0;margin:0}
 .oth-add{padding-top:8px}
+.gar-box{display:grid;gap:10px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.gar-chk{font-size:14px}
+.gar-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}
+.gar-cols textarea{width:100%}
 .hist-item{display:grid;gap:6px;padding:10px;border:1px solid var(--line);border-radius:8px}
 .hist-item .hi-t{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
 .hist-item .hi-t b{font-family:var(--f-mono);font-size:14px}
@@ -343,6 +347,23 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding-top:4px}
   <section class="int-only"><h2><span class="n">05</span>Demande formulée</h2><div class="body grid">
     <div class="f"><label for="defSig">Défaut signalé</label><select id="defSig"><option>PRÉVENTIF</option><option>CURATIF</option><option>AUTRE</option></select></div>
     <div class="f"><label for="defCons">Défaut constaté</label><input id="defCons" value="Idem"></div>
+    <div class="f" style="grid-column:1/-1"><label class="prov gar-chk"><input type="checkbox" id="garantie"> <b>Intervention sous garantie</b></label></div>
+    <div id="garBox" class="gar-box" style="grid-column:1/-1" hidden>
+      <div class="f"><label for="garQ">Rappeler la machine : nom du client ou n° de série</label>
+        <input id="garQ" type="search" placeholder="Ex. VIERZON ou 438780" autocomplete="off"></div>
+      <div id="garList" class="mgr"></div>
+      <div id="garWarn"></div>
+      <div class="grid">
+        <div class="f"><label for="garRi">Rapport de l'intervention d'origine</label><input id="garRi" class="mono" placeholder="2026-S323"></div>
+        <div class="f"><label for="garDate">Date de l'intervention d'origine</label><input id="garDate" type="date"></div>
+      </div>
+      <input id="garSn" type="hidden">
+      <div class="gar-cols">
+        <div class="f"><label for="garPrev">Déjà réalisé lors de l'intervention d'origine</label><textarea id="garPrev" rows="6" placeholder="Repris automatiquement du rapport choisi ci-dessus, modifiable"></textarea></div>
+        <div class="f"><label for="garMod">Modifié / réalisé sous garantie</label><textarea id="garMod" rows="6" placeholder="Ce qui a été modifié ou remplacé par rapport à l'intervention d'origine"></textarea></div>
+      </div>
+      <div class="empty">Les deux encadrés figurent côte à côte dans le PDF, dans la rubrique « Intervention sous garantie ».</div>
+    </div>
   </div></section>
 
   <div id="dyn" class="int-only" style="display:grid;gap:14px"></div>
@@ -973,7 +994,20 @@ function buildPdf(){
     doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...MUTED);doc.text(`Sn° ${e.s}  ·  cert. n° ${e.c}`,IX,y+8.6);
     if(e.e){const s=status(e);pill(s.txt,s.k,IX+IW,y+3)}y+=11});
   close();
-  open(nn(),'Demande formulée');fields([['Défaut signalé',v('defSig')],['Défaut constaté',v('defCons')]],2);close();
+  const GAR=$('garantie').checked;
+  open(nn(),'Demande formulée');fields([['Défaut signalé',v('defSig')],['Défaut constaté',v('defCons')],...(GAR?[['Intervention sous garantie','OUI']]:[])],GAR?3:2);close();
+  /* Intervention sous garantie : rapport d'origine, ce qui avait été fait et ce qui a été modifié, côte à côte */
+  if(GAR){open(nn(),'Intervention sous garantie',40);
+    fields([["Rapport de l'intervention d'origine",v('garRi')],["Date de l'intervention d'origine",fmtD(v('garDate'))]],2);
+    const gap=3,cw=(IW-gap)/2,cols=[["Déjà réalisé lors de l'intervention d'origine",v('garPrev')],['Modifié / réalisé sous garantie',v('garMod')]];
+    doc.setFont('helvetica','normal');doc.setFontSize(9.5);
+    const L=cols.map(([,tx])=>doc.splitTextToSize(tx||'—',cw-4)),bh=Math.max(...L.map(l=>l.length))*4.6+3.6;
+    if(y+bh+5<=BOT){cols.forEach(([lb],j)=>{const x=IX+j*(cw+gap);doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.setTextColor(...MUTED);doc.text(lb,x,y+2.6);
+        doc.setDrawColor(...LINE);doc.roundedRect(x,y+4,cw,bh,1.2,1.2,'S');doc.setFontSize(9.5);doc.setTextColor(...(cols[j][1]?FG:[160,166,175]));doc.text(L[j],x+2,y+9,{lineHeightFactor:1.4})});
+      y+=bh+6}
+    else cols.forEach(([lb,tx])=>{pageCheck(10);doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(...NAVY);doc.text(lb,IX,y+3);y+=5;
+      doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(...FG);doc.splitTextToSize(tx||'—',IW-4).forEach(l=>{pageCheck(5);doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(...FG);doc.text(l,IX+2,y+3.5);y+=4.6});y+=2});
+    close()}
   t.sections.forEach(([nom,set,items],si)=>{open(nn(),nom);items.forEach((i,k)=>qcm(i,set,choices[type+'|'+i],k===0,vRange(i)?{v:choices['v|'+type+'|'+i]}:null));
     othList(si).forEach(o=>{const v=choices[othKey(si,o.id)],tx=(o.txt||'').trim();if(!o.name.trim()&&!v&&!tx)return;qcm(o.name.trim()||'(ligne sans intitulé)',set,v,!items.length);
       if(tx){doc.setFont('helvetica','italic');doc.setFontSize(8.5);const tl=doc.splitTextToSize(tx,IW-4);pageCheck(tl.length*3.8+2);doc.setTextColor(...MUTED);doc.text(tl,IX+3,y+1.6,{lineHeightFactor:1.25});y+=tl.length*3.8+2}});close()});
@@ -1324,7 +1358,7 @@ function idb(){return new Promise((ok,ko)=>{try{const r=indexedDB.open(DRAFT_DB,
 async function idbDo(mode,fn,store){store=store||'d';const db=await idb();return new Promise((ok,ko)=>{const tx=db.transaction(store,mode),st=tx.objectStore(store),rq=fn(st);
   tx.oncomplete=()=>{db.close();ok(rq&&rq.result)};tx.onerror=tx.onabort=()=>{db.close();ko(tx.error)}})}
 function draftFields(){return [...document.querySelectorAll('main input[id],main select[id],main textarea[id]')].filter(e=>e.type!=='file'&&
-  !e.closest('#admPanel,#eqDetails,#ocrSec,#histSec')&&!/^(m_|mc_|cap_|allok_|ech_|oth_)/.test(e.id)&&!['intNew','admCode','serieIn','modeleSel'].includes(e.id))}
+  !e.closest('#admPanel,#eqDetails,#ocrSec,#histSec')&&!/^(m_|mc_|cap_|allok_|ech_|oth_)/.test(e.id)&&!['intNew','admCode','serieIn','modeleSel','garQ'].includes(e.id))}
 function draftData(){const f={};draftFields().forEach(e=>f[e.id]=e.type==='checkbox'?e.checked:e.value);
   return{v:1,savedAt:Date.now(),type,choices,sel:[...sel],MES,PHOTOS,DOCS,IPARTS,nextManual,riSaved,auto:[...AUTO],doutes:OCR_DOUTES,
     sigs:pads.map((p,i)=>p.used?(sigCache[i]||(sigCache[i]=p.c.toDataURL('image/png'))):null),OTHERS,f}}
@@ -1718,6 +1752,7 @@ function logout(){if(S&&S.access_token&&!IN_FRAME)fetch(G.url+'/auth/v1/logout',
 async function uuidFor(id){const b=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('ssti-rapport|'+DEV+'|'+id))).slice(0,16);
   b[6]=(b[6]&0x0f)|0x40;b[8]=(b[8]&0x3f)|0x80;const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');
   return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`}
+window.gmaoGet=async p=>{if(!navigator.onLine)return null;const t=await token().catch(()=>null);if(!t)return null;const r=await fetch(G.url+'/rest/v1/'+p,{headers:H(t)}).catch(()=>null);return r&&r.ok?r.json():null};
 const pending=()=>HIST.filter(r=>SY[r.id]!==r.updatedAt);
 function donnees(r){const d={...r.data,DOCS:(r.data.DOCS||[]).map(x=>({name:x.name,size:x.size,img:!!x.img,...(x.img?{src:x.src,w:x.w,h:x.h}:{})})),
     source:'rapport-ssti',appareil:DEV,rapport_local:r.id,genere_le:new Date(r.firstAt).toISOString(),modifie_le:new Date(r.updatedAt).toISOString()};
@@ -2099,6 +2134,104 @@ window.__gmaoMachines={refresh,render,list:()=>M};
   {const rb=$('btnReset').onclick;$('btnReset').onclick=function(){const armed=!!this.dataset.armed;rb.apply(this,arguments);if(armed){AUTOP=new Map();setTimeout(()=>{if(empty())fill()},0)}}}
   {const ad=applyDraft;applyDraft=function(d){AUTOP=new Map();ad(d)}}
   (function start(){if(!draftReady){setTimeout(start,100);return}if(empty())fill()})()})();
+</script>
+<script>
+/* ===== Intervention sous garantie =====
+   Case dans « Demande formulée ». On rappelle la machine par le nom du client ou le n° de série :
+   rapports enregistrés sur l'appareil + rapports de la GMAO (avec réseau et session). Le rapport choisi
+   remplit le rapport d'origine, ce qui avait été fait (pièces remplacées, remarques…) et les infos client / machine vides.
+   Le technicien ajoute à côté ce qui a été modifié sous garantie. Les deux figurent côte à côte dans le PDF. */
+(()=>{
+const REM_PREV="Remplacement des éléments d'usure inclus au préventif.";
+const nz=x=>String(x||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim();
+const nzc=x=>nz(x).replace(/ /g,'');
+let FOUND=[],gTimer=null,gSeq=0;
+
+function paint(){const on=$('garantie').checked&&!(typeof kind!=='undefined'&&kind==='pret');$('garBox').hidden=!on;if(on)check()}
+function check(){const gs=$('garSn').value.trim(),sn=$('sn').value.trim();
+  $('garWarn').innerHTML=gs&&sn&&nzc(gs)!==nzc(sn)?`<div class="notice warn"><b>N° de série différent</b><span>Le rapport d'origine concerne le n° ${esc(gs)}, ce rapport le n° ${esc(sn)}.</span></div>`:''}
+
+/* Ce qui a été fait lors d'une intervention, à partir des données d'un rapport */
+function resume(d){const f=d.f||{},ch=d.choices||{},oth=d.OTHERS||{},L=[],rep=[],nok=[];
+  Object.entries(ch).forEach(([k,val])=>{if(!val||k==='conforme'||k.startsWith('v|'))return;const p=k.split('|');let nom;
+    if(p.length===4&&p[1]==='autre'){const o=((oth[p[0]]||{})[p[2]]||[]).find(o=>String(o.id)===p[3]);nom=o&&o.name&&o.name.trim();if(nom&&o.txt&&o.txt.trim())nom+=' ('+o.txt.trim()+')'}
+    else nom=p.slice(1).join('|');
+    if(!nom)return;if(val==='Remplacé')rep.push(nom);else if(val==='Non')nok.push(nom)});
+  if(f.defSig)L.push('Intervention : '+f.defSig.toLowerCase()+(f.defCons&&f.defCons.trim()&&f.defCons.trim()!=='Idem'?' – '+f.defCons.trim():''));
+  if(f.compteur)L.push('Compteur : '+f.compteur);
+  if(rep.length)L.push('Pièces remplacées : '+rep.join(', ')+'.');
+  if(nok.length)L.push('Points relevés « Non » : '+nok.join(', ')+'.');
+  if(f.garMod&&f.garMod.trim())L.push('Déjà repris sous garantie'+(f.garRi?' (rapport '+f.garRi+')':'')+' : '+f.garMod.trim());
+  if(f.rem&&f.rem.trim()&&f.rem.trim()!==REM_PREV)L.push('Remarques : '+f.rem.trim());
+  if(ch.conforme)L.push('Conclusion : appareil '+ch.conforme.toLowerCase()+'.');
+  return L.join('\n')}
+
+function since(iso){if(!/^\d{4}-\d{2}-\d{2}/.test(iso||''))return'';const m=Math.round((Date.now()-new Date(iso))/2629800000);
+  return m<1?"il y a moins d'un mois":m<24?`il y a ${m} mois`:`il y a ${Math.floor(m/12)} ans`}
+
+/* Recherche : rapports de l'appareil, puis ceux de la GMAO */
+function local(q){const cur=typeof CUR!=='undefined'&&CUR?CUR.id:null,qc=nzc(q),qn=nz(q);
+  return HIST.filter(r=>r.id!==cur&&!(r.data&&r.data.kind==='pret')&&(nz(r.client).includes(qn)||nzc(r.sn).includes(qc)||nzc(r.ri).includes(qc)))
+    .map(r=>({src:'app',id:r.id,ri:r.ri,client:r.client,modele:r.modele,sn:r.sn,date:r.dateInt,typeNom:r.typeNom,d:r.data}))}
+async function gmao(q){if(typeof window.gmaoGet!=='function')return null;const t=q.replace(/[^\p{L}\p{N} \-\/.]/gu,' ').trim();if(t.length<2)return null;const e=encodeURIComponent('*'+t+'*');
+  const rows=await window.gmaoGet(`rapports_intervention?select=id,numero,client,modele,numero_serie,date_intervention,type_machine,f:donnees->f,choices:donnees->choices,others:donnees->OTHERS,dtype:donnees->type,kind:donnees->>kind,local:donnees->>rapport_local&or=(client.ilike.${e},numero_serie.ilike.${e},numero.ilike.${e})&order=date_intervention.desc.nullslast&limit=30`).catch(()=>null);
+  if(!Array.isArray(rows))return null;
+  return rows.filter(r=>r.kind!=='pret').map(r=>({src:'gmao',id:'g'+r.id,local:r.local,ri:r.numero,client:r.client,modele:r.modele,sn:r.numero_serie,date:r.date_intervention,typeNom:r.type_machine,
+    d:{type:r.dtype,f:r.f||{},choices:r.choices||{},OTHERS:r.others||{}}}))}
+function merge(a,b){const out=[...a],seen=new Set(a.map(r=>r.id));
+  (b||[]).forEach(r=>{if(r.local&&seen.has(r.local))return;if(out.some(x=>x.ri&&r.ri&&nzc(x.ri)===nzc(r.ri)&&nzc(x.sn)===nzc(r.sn)))return;out.push(r)});
+  return out.sort((x,y)=>String(y.date||'').localeCompare(String(x.date||'')))}
+
+function list(msg){const q=$('garQ').value.trim();
+  if(q.length<2){$('garList').innerHTML=`<div class="empty">Tapez au moins 2 caractères du nom du client ou du n° de série pour retrouver les interventions déjà faites sur la machine.</div>`;return}
+  $('garList').innerHTML=(FOUND.length?FOUND.map((r,i)=>{const s=resume(r.d),nb=(s.match(/Pièces remplacées : (.*)/)||[])[1];
+    return `<div class="hist-item"><div class="hi-t"><b>${esc(r.ri||'Sans numéro')}</b><span>${esc(r.client||'Client non renseigné')}</span><span class="meta">${esc([r.modele,r.sn?'sn°'+r.sn:''].filter(Boolean).join(' '))}</span></div>
+      <div class="meta">${esc(r.typeNom||'')}${r.date?' · intervention du '+esc(fmtD(r.date))+' ('+since(r.date)+')':''}${r.d.f&&r.d.f.defSig?' · '+esc(r.d.f.defSig.toLowerCase()):''} · ${r.src==='gmao'?'GMAO':'cet appareil'}</div>
+      ${nb?`<div class="meta">Remplacé : ${esc(nb.length>160?nb.slice(0,160)+'…':nb)}</div>`:''}
+      <div class="drop"><button type="button" class="btn btn-line" data-gar="${i}">Reprendre pour la garantie</button></div></div>`}).join('')
+    :`<div class="empty">Aucune intervention trouvée sur cet appareil${msg?'':' pour cette recherche'}.</div>`)+(msg?`<div class="empty">${esc(msg)}</div>`:'')}
+
+async function search(){const q=$('garQ').value.trim(),seq=++gSeq;if(q.length<2){FOUND=[];list();return}
+  FOUND=local(q);list(navigator.onLine?'Recherche dans la GMAO…':'Hors connexion : seuls les rapports de cet appareil sont affichés.');
+  if(!navigator.onLine)return;const g=await gmao(q);if(seq!==gSeq)return;
+  if(g===null){list('GMAO non consultée (pas de session GMAO) : seuls les rapports de cet appareil sont affichés.');return}
+  FOUND=merge(FOUND,g);list()}
+
+function take(r){const d=r.d,f=d.f||{};
+  $('garRi').value=r.ri||f.ri||'';$('garDate').value=/^\d{4}-\d{2}-\d{2}$/.test(r.date||'')?r.date:(f.date||'');$('garSn').value=r.sn||f.sn||'';
+  $('garPrev').value=resume(d);
+  /* Client et machine : seulement les champs encore vides */
+  if(d.type&&TYPES[d.type]&&d.type!==type&&!Object.keys(choices).some(k=>k.startsWith(type+'|'))){const b=document.querySelector(`#typeSel [data-type="${d.type}"]`);b&&b.click()}
+  const map={client:r.client,contact:f.contact,adresse:f.adresse,cpville:f.cpville,fab:f.fab,modele:r.modele||f.modele,sn:r.sn||f.sn,soft:f.soft,dfab:f.dfab};
+  Object.entries(map).forEach(([id,val])=>{const e=$(id);if(e&&val&&(!e.value.trim()||(id==='fab'&&e.value==='HAWO'))&&e.value!==val){e.value=val;e.dispatchEvent(new Event('input',{bubbles:true}))}});
+  FOUND=[];$('garQ').value='';$('garList').innerHTML='';check();scheduleDraft();
+  $('garMod').focus();toast(`Intervention ${r.ri||''} reprise : indiquez ce qui est modifié sous garantie`)}
+
+$('garantie').addEventListener('change',()=>{paint();
+  if($('garantie').checked){if($('defSig').value==='PRÉVENTIF'){$('defSig').value='CURATIF';$('defSig').dispatchEvent(new Event('change',{bubbles:true}))}
+    if($('rem').value.trim()===REM_PREV)$('rem').value='';
+    if(!$('garPrev').value.trim()){$('garQ').value=$('sn').value.trim()||$('client').value.trim();search();setTimeout(()=>$('garQ').focus(),50)}}
+  scheduleDraft()});
+$('garQ').addEventListener('input',()=>{clearTimeout(gTimer);gTimer=setTimeout(search,350)});
+$('garList').addEventListener('click',ev=>{const b=ev.target.closest('[data-gar]');if(!b)return;const r=FOUND[+b.dataset.gar];if(!r)return;
+  if($('garPrev').value.trim()&&!b.dataset.armed){b.dataset.armed=1;b.textContent='Confirmer : remplace le texte déjà repris';setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.textContent='Reprendre pour la garantie'}},4000);return}
+  take(r)});
+$('sn').addEventListener('input',check);
+
+/* Validation : ce qui a été modifié doit être décrit */
+{const vr=valReport;valReport=function(){vr.apply(this,arguments);if(!$('garantie').checked||(typeof kind!=='undefined'&&kind==='pret'))return;const w=[];
+  if(!$('garRi').value.trim()&&!$('garDate').value)w.push("Rapport ou date de l'intervention d'origine non indiqués");
+  if(!$('garPrev').value.trim())w.push("Ce qui avait été fait lors de l'intervention d'origine n'est pas renseigné");
+  if(!$('garMod').value.trim())w.push('Ce qui a été modifié sous garantie n\'est pas renseigné');
+  if(w.length)$('valBody').insertAdjacentHTML('afterbegin',`<div class="notice warn"><b>Intervention sous garantie</b><ul>${w.map(m=>`<li>${esc(m)}</li>`).join('')}</ul></div>`)}}
+
+/* Rapport rappelé, rubrique effacée, nouveau rapport, changement intervention / prêt */
+{const ad=applyDraft;applyDraft=function(d){ad(d);paint()}}
+{const cs=clearSection;clearSection=function(s){cs(s);if(s.contains($('garBox'))){FOUND=[];$('garList').innerHTML='';$('garSn').value='';paint()}}}
+{const nr=window.newReport;window.newReport=function(){nr.apply(this,arguments);$('garantie').checked=false;['garQ','garRi','garDate','garSn','garPrev','garMod'].forEach(id=>$(id).value='');FOUND=[];$('garList').innerHTML='';paint();scheduleDraft()}}
+document.addEventListener('click',e=>{if(e.target.closest('#kindSel [data-kind]'))setTimeout(paint,0)});
+paint();
+})();
 </script>
 <script>
 /* Fonctionnement hors connexion : met l'application en cache après la première ouverture */
