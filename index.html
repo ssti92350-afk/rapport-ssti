@@ -136,6 +136,8 @@ body[data-mtype="impul"] .pv-defil,body[data-mtype="defil"] .pv-impul,body:not([
 #hLogo{max-width:100%;height:auto;display:block;margin-bottom:6px}
 .range{display:flex;gap:10px;align-items:center}.range input{flex:1;padding:0}.range output{font-family:var(--f-mono);min-width:52px;text-align:right}
 .emb{border:1px solid var(--line);border-radius:8px;padding:10px 12px;display:grid;gap:10px}
+.mes-na{display:flex;gap:8px;align-items:center;font-size:14px;cursor:pointer}.mes-na input{width:18px;height:18px;flex:none}
+#mesBody.na input.mono{background:var(--na-soft,#eceef1);color:var(--muted);font-weight:600}
 .emb-h{display:flex;justify-content:space-between;align-items:center;color:var(--accent);font-size:13.5px}
 .btn-main-in{background:var(--accent);color:var(--accent-fg)}
 .auto{outline:2px solid var(--warn)!important;outline-offset:1px;background:var(--warn-soft)!important}
@@ -1013,8 +1015,8 @@ function buildPdf(){
       if(tx){doc.setFont('helvetica','italic');doc.setFontSize(8.5);const tl=doc.splitTextToSize(tx,IW-4);pageCheck(tl.length*3.8+2);doc.setTextColor(...MUTED);doc.text(tl,IX+3,y+1.6,{lineHeightFactor:1.25});y+=tl.length*3.8+2}});close()});
   /* Relevés : unité après la valeur, tolérance dans le libellé, un encadré par emballage */
   const S=MES[type],lab=l=>l.replace(/ \(([^)]*)\)/,(m,g)=>{const tol=g.split(',').map(s=>s.trim()).filter(s=>s.includes('±'));return tol.length?` (${tol.join(', ')})`:''});
-  const withU=(val,u)=>{val=(val||'').trim();return val?(u&&!val.toLowerCase().endsWith(u.toLowerCase())?`${val} ${u}`:val):''};
-  open(nn(),'Relevés de mesures'+(S.emb.length>1?` – ${S.emb.length} emballages`:''));
+  const withU=(val,u)=>{if(choices.mesNA)return 'N/A';val=(val||'').trim();return val?(u&&!val.toLowerCase().endsWith(u.toLowerCase())?`${val} ${u}`:val):''};
+  open(nn(),'Relevés de mesures'+(choices.mesNA?' – non applicable':S.emb.length>1?` – ${S.emb.length} emballages`:''));
   const com=t.champs.map((c,i)=>c[3]?[lab(c[0]),withU(S.com[i],c[2])]:null).filter(Boolean);if(com.length)fields(com,4);
   S.emb.forEach((vals,b)=>{const ps=t.champs.map((c,i)=>(c[3]||i===0)?null:[lab(c[0]),withU(vals[i],c[2])]).filter(Boolean);
     pageCheck(Math.ceil(ps.length/4)*15+12);const y0=y;
@@ -1118,7 +1120,7 @@ function valReport(){const t=TYPES[type],S=MES[type],miss=[],warn=[];
   if(nr.length)warn.push(`${nr.length} point(s) de contrôle non renseigné(s) : ${nr.slice(0,6).join(', ')}${nr.length>6?'…':''}`);
   if(!sel.size)warn.push('Aucun appareil de mesure sélectionné');
   const exp=EQ.filter(e=>sel.has(e.id)&&status(e).k==='bad');if(exp.length)warn.push('Appareil utilisé avec certificat expiré : '+exp.map(e=>e.n).join(', '));
-  if(!S.emb.some(r=>r.some((v,i)=>i>0&&v&&String(v).trim())))warn.push('Aucun relevé de mesure saisi');
+  if(!choices.mesNA&&!S.emb.some(r=>r.some((v,i)=>i>0&&v&&String(v).trim())))warn.push('Aucun relevé de mesure saisi');
   if(!pads[0].used)warn.push('Signature du technicien absente');
   if(!pads[1].used&&!$('cliNA').checked)warn.push('Signature du client absente');
   const auto=[...document.querySelectorAll('.auto')];
@@ -2174,10 +2176,10 @@ function local(q){const cur=typeof CUR!=='undefined'&&CUR?CUR.id:null,qc=nzc(q),
   return HIST.filter(r=>r.id!==cur&&!(r.data&&r.data.kind==='pret')&&(nz(r.client).includes(qn)||nzc(r.sn).includes(qc)||nzc(r.ri).includes(qc)))
     .map(r=>({src:'app',id:r.id,ri:r.ri,client:r.client,modele:r.modele,sn:r.sn,date:r.dateInt,typeNom:r.typeNom,d:r.data}))}
 async function gmao(q){if(typeof window.gmaoGet!=='function')return null;const t=q.replace(/[^\p{L}\p{N} \-\/.]/gu,' ').trim();if(t.length<2)return null;const e=encodeURIComponent('*'+t+'*');
-  const rows=await window.gmaoGet(`rapports_intervention?select=id,numero,client,modele,numero_serie,date_intervention,type_machine,f:donnees->f,choices:donnees->choices,others:donnees->OTHERS,dtype:donnees->type,kind:donnees->>kind,local:donnees->>rapport_local&or=(client.ilike.${e},numero_serie.ilike.${e},numero.ilike.${e})&order=date_intervention.desc.nullslast&limit=30`).catch(()=>null);
+  const rows=await window.gmaoGet(`rapports_intervention?select=id,numero,client,modele,numero_serie,date_intervention,type_machine,f:donnees->f,choices:donnees->choices,others:donnees->OTHERS,mes:donnees->MES,mna:donnees->choices->>mesNA,dtype:donnees->type,kind:donnees->>kind,local:donnees->>rapport_local&or=(client.ilike.${e},numero_serie.ilike.${e},numero.ilike.${e})&order=date_intervention.desc.nullslast&limit=30`).catch(()=>null);
   if(!Array.isArray(rows))return null;
   return rows.filter(r=>r.kind!=='pret').map(r=>({src:'gmao',id:'g'+r.id,local:r.local,ri:r.numero,client:r.client,modele:r.modele,sn:r.numero_serie,date:r.date_intervention,typeNom:r.type_machine,
-    d:{type:r.dtype,f:r.f||{},choices:r.choices||{},OTHERS:r.others||{}}}))}
+    d:{type:r.dtype,f:r.f||{},choices:r.choices||{},OTHERS:r.others||{},MES:r.mes||null}}))}
 function merge(a,b){const out=[...a],seen=new Set(a.map(r=>r.id));
   (b||[]).forEach(r=>{if(r.local&&seen.has(r.local))return;if(out.some(x=>x.ri&&r.ri&&nzc(x.ri)===nzc(r.ri)&&nzc(x.sn)===nzc(r.sn)))return;out.push(r)});
   return out.sort((x,y)=>String(y.date||'').localeCompare(String(x.date||'')))}
@@ -2201,11 +2203,16 @@ function take(r){const d=r.d,f=d.f||{};
   $('garRi').value=r.ri||f.ri||'';$('garDate').value=/^\d{4}-\d{2}-\d{2}$/.test(r.date||'')?r.date:(f.date||'');$('garSn').value=r.sn||f.sn||'';
   $('garPrev').value=resume(d);
   /* Client et machine : seulement les champs encore vides */
-  if(d.type&&TYPES[d.type]&&d.type!==type&&!Object.keys(choices).some(k=>k.startsWith(type+'|'))){const b=document.querySelector(`#typeSel [data-type="${d.type}"]`);b&&b.click()}
+  /* Même machine : même type de rapport (défilement, impulsion, autre type ou tout type ajouté plus tard) */
+  if(d.type&&TYPES[d.type]&&d.type!==type){const b=document.querySelector(`#typeSel [data-type="${d.type}"]`);b&&b.click()}
   const map={client:r.client,contact:f.contact,adresse:f.adresse,cpville:f.cpville,fab:f.fab,modele:r.modele||f.modele,sn:r.sn||f.sn,soft:f.soft,dfab:f.dfab};
   Object.entries(map).forEach(([id,val])=>{const e=$(id);if(e&&val&&(!e.value.trim()||(id==='fab'&&e.value==='HAWO'))&&e.value!==val){e.value=val;e.dispatchEvent(new Event('input',{bubbles:true}))}});
+  /* Relevés de mesures : les mêmes que dans le rapport d'origine (même type de machine) */
+  let mesOk=false;const M=d.MES&&d.type===type&&d.MES[type];
+  if(M&&Array.isArray(M.emb)&&M.emb.length){MES[type]=JSON.parse(JSON.stringify(M));if(d.choices&&d.choices.mesNA)choices.mesNA=true;else delete choices.mesNA;
+    [...AUTO].filter(k=>/^mc?_/.test(k)).forEach(k=>AUTO.delete(k));$('mesBody').innerHTML=mesHTML();markAuto();mesOk=true}
   FOUND=[];$('garQ').value='';$('garList').innerHTML='';check();scheduleDraft();
-  $('garMod').focus();toast(`Intervention ${r.ri||''} reprise : indiquez ce qui est modifié sous garantie`)}
+  $('garMod').focus();toast(`Intervention ${r.ri||''} reprise${mesOk?' avec ses relevés de mesures':''} : indiquez ce qui est modifié sous garantie`)}
 
 $('garantie').addEventListener('change',()=>{paint();
   if($('garantie').checked){if($('defSig').value==='PRÉVENTIF'){$('defSig').value='CURATIF';$('defSig').dispatchEvent(new Event('change',{bubbles:true}))}
@@ -2227,10 +2234,28 @@ $('sn').addEventListener('input',check);
 
 /* Rapport rappelé, rubrique effacée, nouveau rapport, changement intervention / prêt */
 {const ad=applyDraft;applyDraft=function(d){ad(d);paint()}}
-{const cs=clearSection;clearSection=function(s){cs(s);if(s.contains($('garBox'))){FOUND=[];$('garList').innerHTML='';$('garSn').value='';paint()}}}
+{const cs=clearSection;clearSection=function(s){cs(s);if(s.querySelector('#mesBody')){delete choices.mesNA;$('mesBody').innerHTML=mesHTML();markAuto()}if(s.contains($('garBox'))){FOUND=[];$('garList').innerHTML='';$('garSn').value='';paint()}}}
 {const nr=window.newReport;window.newReport=function(){nr.apply(this,arguments);$('garantie').checked=false;['garQ','garRi','garDate','garSn','garPrev','garMod'].forEach(id=>$(id).value='');FOUND=[];$('garList').innerHTML='';paint();scheduleDraft()}}
 document.addEventListener('click',e=>{if(e.target.closest('#kindSel [data-kind]'))setTimeout(paint,0)});
 paint();
+})();
+</script>
+<script>
+/* ===== Relevés de mesures : case « N/A – non applicable » =====
+   Cochée : toutes les cases des relevés sont grisées et affichent N/A (à l'écran et dans le PDF).
+   Les valeurs saisies sont gardées et reviennent si on décoche. */
+(()=>{
+const mh=mesHTML;
+mesHTML=function(){const na=!!choices.mesNA,h=`<label class="mes-na"><input type="checkbox" id="m_na"${na?' checked':''}> <b>N/A – relevés de mesures non applicables</b></label>`+mh.apply(this,arguments);
+  setTimeout(()=>{const b=$('mesBody');if(b)b.classList.toggle('na',!!choices.mesNA)});
+  if(!na)return h;
+  const t=document.createElement('template');t.innerHTML=h;
+  t.content.querySelectorAll('input.mono').forEach(i=>{i.setAttribute('value','N/A');i.disabled=true});
+  t.content.querySelectorAll('#addEmb,[data-rmemb]').forEach(e=>e.remove());
+  return t.innerHTML};
+$('dyn').addEventListener('change',ev=>{if(ev.target.id!=='m_na')return;if(ev.target.checked)choices.mesNA=true;else delete choices.mesNA;
+  $('mesBody').innerHTML=mesHTML();markAuto();scheduleDraft();toast(choices.mesNA?'Relevés de mesures : N/A':'Relevés de mesures à saisir')});
+if($('mesBody'))$('mesBody').innerHTML=mesHTML();
 })();
 </script>
 <script>
