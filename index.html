@@ -723,7 +723,7 @@ const TYPES={
    ['Pièces de 2e et 3e niveau','chk',["Rouleau d'avancement 1","Rouleau d'avancement 2",'Système de déplacement tampon','Bloc de soudure','Sonde de température','Moteur principal']],
    ['Contrôles','yn',['Vérification température','Étalonnage machine température','Vérification qualité de soudure','Contrôle de la pression (> 350 N)','Contrôle longueur de coupe','Essais coupe manuelle + coupe automatique']]],
   champs:[["Type d'emballage",'BOP',''],['T° consigne (°C)','180','°C'],['T° mesurée (°C)','','°C'],['ts – temps de soudure (s)','2','s'],['tc – temps de refroidissement (s ou ECO)','ECO',''],['Pression mesurée (N, > 350 N)','','N'],['Longueur de coupe consigne (mm)','1000','mm'],['Longueur de coupe mesurée (mm)','','mm']]},
- bac:{nom:'Bac à ultrasons MEDISAFE SI PCF',ex:'Laveur à ultrasons – ex. SI PCF Da Vinci',titre:'BAC À ULTRASONS MEDISAFE SI PCF',fab:'MEDISAFE',bloc:'Cycle',blocPh:'P6 Da Vinci n° 6875',
+ bac:{nom:'Bac à ultrasons MEDISAFE SI PCF',ex:'Laveur à ultrasons – ex. SI PCF Da Vinci',titre:'BAC À ULTRASONS MEDISAFE SI PCF',fab:'MEDISAFE',bloc:'Cycle',blocPh:'P6 Da Vinci',blocNum:1,
   titreRap:"RAPPORT D'INTERVENTION – MAINTENANCE PRÉVENTIVE ET QUALIFICATION",normeRap:'Efficacité de nettoyage selon ISO 15883-1 §6.10',
   sections:[
    ['Contrôles de la carte PCF','cna',['Contrôle du 5 V en sortie de transformateur et sur rail',"Tension des capteurs de niveau d'eau (pin 2)",'Contrôle du clavier',"Contrôle et réglage de la date et de l'heure","Contrôle de l'impression du bon numéro de série"]],
@@ -753,7 +753,7 @@ const TYPES={
    'Capacité des transducteurs ultrasoniques – carte droite':{att:'36 à 42 nF',u:'nF',min:36,max:42},'Courant absorbé final – carte droite':{att:'1,5 à 4 A',u:'A',min:1.5,max:4},'Fréquence des ultrasons – carte droite':{att:'34 à 38 kHz',u:'kHz',min:34,max:38},
    'Capacité des transducteurs ultrasoniques – carte gauche':{att:'36 à 42 nF',u:'nF',min:36,max:42},'Courant absorbé final – carte gauche':{att:'1,5 à 4 A',u:'A',min:1.5,max:4},'Fréquence des ultrasons – carte gauche':{att:'34 à 38 kHz',u:'kHz',min:34,max:38},
    'Force de cavitation avec sonde – fréquence':{att:'38 à 40 kHz',u:'kHz',min:38,max:40},'Force de cavitation avec sonde – intensité':{att:'80 à 100 %',u:'%',min:80,max:100}},
-  champs:[['Programme / n° de cycle','',''],['Dosage détergent – temps (s)','','s'],['Dosage détergent – volume (ml)','','ml'],['T° lavage sonde T1 (°C)','','°C'],['T° lavage sonde T2 (°C)','','°C'],
+  champs:[['Programme','',''],['N° de cycle','','',false,'num'],['Dosage détergent – temps (s)','','s'],['Dosage détergent – volume (ml)','','ml'],['T° lavage sonde T1 (°C)','','°C'],['T° lavage sonde T2 (°C)','','°C'],
    ['T° désinfection sonde T1 (°C)','','°C'],['T° désinfection sonde T2 (°C)','','°C'],['Résultat Tosi / Tosi Lumcheck','Conforme',''],
    ['Lot Tosi / péremption','','',true],['Lot Tosi Lumcheck / péremption','','',true]]},
  autre:{get nom(){const e=document.getElementById('autreNom');return (e&&e.value.trim())||'Autre type de soudeuse'},ex:'Rubriques modifiables selon la machine',
@@ -894,9 +894,9 @@ let MES={};
 function newEmb(t){return TYPES[t].champs.map(([,d,,com])=>com?null:d)}
 function initMes(){MES={};Object.keys(TYPES).forEach(t=>MES[t]={emb:[newEmb(t)],com:TYPES[t].champs.map(([,d,,com])=>com?d:null)})}
 initMes();
-function mesHTML(){const t=TYPES[type],S=MES[type],inp=(id,l,val,i,attr)=>`<div class="f"><label for="${id}">${esc(l)}</label><input id="${id}" class="mono" value="${esc(val??'')}" ${attr} inputmode="${i&&t.champs[i][2]?'decimal':'text'}" ${i?'':`placeholder="${esc(t.blocPh||'BOP, ULTRA…')}"`}></div>`;const BL=t.bloc||'Emballage';
+function mesHTML(){const t=TYPES[type],S=MES[type],inp=(id,l,val,i,attr)=>`<div class="f"><label for="${id}">${esc(l)}</label><input id="${id}" class="mono" value="${esc(val??'')}" ${attr} inputmode="${i&&(t.champs[i][2]||t.champs[i][4]==='num')?'decimal':'text'}" ${i?'':`placeholder="${esc(t.blocPh||'BOP, ULTRA…')}"`}></div>`;const BL=t.bloc||'Emballage';
   const com=t.champs.map((c,i)=>c[3]?inp(`mc_${type}_${i}`,c[0],S.com[i],i,`data-com="${i}"`):'').join('');
-  return (com?`<div class="grid">${com}</div>`:'')+S.emb.map((vals,b)=>`<div class="emb"><div class="emb-h"><b>${BL} ${b+1}</b>${S.emb.length>1?`<button type="button" class="link" data-rmemb="${b}">Retirer</button>`:''}</div><div class="grid">`+
+  return (com?`<div class="grid">${com}</div>`:'')+S.emb.map((vals,b)=>`<div class="emb"><div class="emb-h"><b>${BL} ${b+1}${t.blocNum&&(vals[0]||vals[t.blocNum])?' – '+esc([vals[0],vals[t.blocNum]?'n° '+vals[t.blocNum]:''].filter(Boolean).join(' ')):''}</b>${S.emb.length>1?`<button type="button" class="link" data-rmemb="${b}">Retirer</button>`:''}</div><div class="grid">`+
     t.champs.map((c,i)=>c[3]?'':inp(`m_${type}_${b}_${i}`,c[0],vals[i],i,`data-emb="${b}" data-i="${i}"`)).join('')+'</div></div>').join('')+
     `<div><button type="button" class="btn btn-line" id="addEmb">Ajouter ${BL==='Cycle'?'un cycle':'un emballage'}</button></div>`}
 $('dyn').addEventListener('input',ev=>{const d=ev.target.dataset;if(d.emb!=null)MES[type].emb[+d.emb][+d.i]=ev.target.value;else if(d.com!=null)MES[type].com[+d.com]=ev.target.value});
@@ -1075,9 +1075,9 @@ function buildPdf(){
   const withU=(val,u)=>{if(choices.mesNA)return 'N/A';val=(val||'').trim();return val?(u&&!val.toLowerCase().endsWith(u.toLowerCase())?`${val} ${u}`:val):''};
   open(nn(),'Relevés de mesures'+(choices.mesNA?' – non applicable':S.emb.length>1?` – ${S.emb.length} ${(t.bloc||'emballage').toLowerCase()}s`:''));
   const com=t.champs.map((c,i)=>c[3]?[lab(c[0]),withU(S.com[i],c[2])]:null).filter(Boolean);if(com.length)fields(com,4);
-  S.emb.forEach((vals,b)=>{const ps=t.champs.map((c,i)=>(c[3]||i===0)?null:[lab(c[0]),withU(vals[i],c[2])]).filter(Boolean);
+  S.emb.forEach((vals,b)=>{const ps=t.champs.map((c,i)=>(c[3]||i===0||i===t.blocNum)?null:[lab(c[0]),withU(vals[i],c[2])]).filter(Boolean);
     pageCheck(Math.ceil(ps.length/4)*15+12);const y0=y;
-    doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(...NAVY);doc.text(`${t.bloc||'Emballage'} ${b+1}`+(vals[0]?` – ${vals[0]}`:''),IX+3,y+5.2);y+=8;
+    doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(...NAVY);doc.text(`${t.bloc||'Emballage'} ${b+1}`+((vals[0]||(t.blocNum&&vals[t.blocNum]))?' – '+[vals[0],t.blocNum&&vals[t.blocNum]?'n° '+vals[t.blocNum]:''].filter(Boolean).join(' '):''),IX+3,y+5.2);y+=8;
     fields(ps,4,IX+3,IW-6);y+=0.5;doc.setDrawColor(...LINE);doc.roundedRect(IX,y0,IW,y-y0,1.6,1.6,'S');y+=3});
   y-=1;close();
   open(nn(),'Remarques / divers');doc.setFont('helvetica','normal');doc.setFontSize(9.5);
@@ -2310,6 +2310,10 @@ mesHTML=function(){const na=!!choices.mesNA,h=`<label class="mes-na"><input type
   t.content.querySelectorAll('input.mono').forEach(i=>{i.setAttribute('value','N/A');i.disabled=true});
   t.content.querySelectorAll('#addEmb,[data-rmemb]').forEach(e=>e.remove());
   return t.innerHTML};
+/* Bac à ultrasons : l'en-tête « Cycle 1 – P6 Da Vinci n° 6877 » suit la saisie du programme et du n° de cycle */
+$('dyn').addEventListener('input',ev=>{const t=TYPES[type],d=ev.target.dataset;if(!t.blocNum||d.emb==null||(+d.i!==0&&+d.i!==t.blocNum))return;
+  const vals=MES[type].emb[+d.emb],h=ev.target.closest('.emb')&&ev.target.closest('.emb').querySelector('.emb-h b');if(!h)return;
+  const x=[vals[0],vals[t.blocNum]?'n° '+vals[t.blocNum]:''].filter(Boolean).join(' ');h.textContent=`${t.bloc} ${+d.emb+1}`+(x?' – '+x:'')});
 $('dyn').addEventListener('change',ev=>{if(ev.target.id!=='m_na')return;if(ev.target.checked)choices.mesNA=true;else delete choices.mesNA;
   $('mesBody').innerHTML=mesHTML();markAuto();scheduleDraft();toast(choices.mesNA?'Relevés de mesures : N/A':'Relevés de mesures à saisir')});
 if($('mesBody'))$('mesBody').innerHTML=mesHTML();
