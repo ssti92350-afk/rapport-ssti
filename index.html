@@ -1033,7 +1033,7 @@ function buildPdf(){
   const t=TYPES[type],PRET=typeof kind!=='undefined'&&kind==='pret';
   /* Bandeau supérieur, comme la barre de l'application */
   doc.setFillColor(...BAND);doc.rect(0,0,W,15,'F');doc.setDrawColor(...LINE);doc.line(0,15,W,15);doc.setTextColor(...NAVY);doc.setFont('helvetica','bold');doc.setFontSize(10.5);doc.text(PRET?'Rapport soudeuse de prêt':"Rapport d'intervention",M,6.6);
-  doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.text((PRET?'RSP n° ':'RI n° ')+(riVal()||'—'),M,11.4);
+  doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.text((PRET?'RSP n° ':'RI n° ')+(riVal()||'—')+(!PRET&&$('garantie').checked?' – sous garantie':''),M,11.4);
   const dl=docLine(),dlTop=dl&&(CFG.docPos==='les2'||CFG.docPos==='haut'),dlBot=dl&&CFG.docPos!=='haut';
   doc.setFont('helvetica','bold');doc.setFontSize(dlTop?8:9);doc.text(dlTop?dl:(CFG.societe||''),W-M,6.6,{align:'right'});
   doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.text((dlTop&&v('date')?(PRET?'Départ le ':'Intervention du '):'')+(fmtD(v('date'))||''),W-M,11.4,{align:'right'});
@@ -1048,7 +1048,7 @@ function buildPdf(){
     doc.text('RAPPORT PROVISOIRE – le rapport définitif, avec son numéro, sera transmis ultérieurement.',W/2,y+5.2,{align:'center'});y+=12}
 
   if(!PRET){
-  open(nn(),'Type de rapport');fields([['Type de machine',t.nom],['N° de rapport (RI)',riVal()],["Date d'intervention",fmtD(v('date'))]],3);close();
+  {const G=$('garantie').checked;open(nn(),'Type de rapport');fields([['Type de machine',t.nom],['N° de rapport (RI)',riVal()+(G?' – sous garantie':'')],["Date d'intervention",fmtD(v('date'))],...(G?[["Rapport d'origine (garantie)",v('garRi')]]:[])],G?4:3);close()}
   open(nn(),'Client');fields([['Client',v('client')],['Contact',v('contact')],['Adresse',v('adresse')],['Code postal / Ville',v('cpville')]],4);close();
   open(nn(),'Information machine');fields([['Fabricant',v('fab')],['Modèle',v('modele')],['N° de série',v('sn')],...(type==='bac'?[["N° d'inventaire",v('inv')]]:[]),['Version software',v('soft')],['Date de fabrication',v('dfab')],['Compteur',v('compteur')]],type==='bac'?4:3);close();
   open(nn(),'Équipement de mesure utilisé');const used=EQ.filter(e=>sel.has(e.id));
@@ -1165,7 +1165,7 @@ function buildPdf(){
   return doc;
 }
 function fileName(){const v=id=>($(id).value||'').trim();
-  const parts=[riVal()||'RI',v('modele'),v('sn')?'sn°'+v('sn'):'',v('client')].filter(Boolean).join(' ');
+  const parts=[riVal()||'RI',$('garantie').checked&&!(typeof kind!=='undefined'&&kind==='pret')?'GARANTIE':'',v('modele'),v('sn')?'sn°'+v('sn'):'',v('client')].filter(Boolean).join(' ');
   return parts.replace(/[\\/:*?"<>|]/g,'-')+'.pdf'}
 
 let downloads=null;
@@ -1509,7 +1509,7 @@ function renderHist(){const q=nzs($('histQ').value),list=q?HIST.filter(r=>nzs([r
   $('histCount').textContent=HIST.length?`(${HIST.length})`:'';
   $('histList').innerHTML=list.length?list.map(r=>`<div class="hist-item${CUR&&CUR.id===r.id?' cur':''}">
     <div class="hi-t"><b>${esc(r.ri||'Sans numéro')}</b><span>${esc(r.client||'Client non renseigné')}</span><span class="meta">${esc([r.modele,r.sn?'sn°'+r.sn:''].filter(Boolean).join(' '))}</span></div>
-    <div class="meta">${esc(r.typeNom||'')}${r.dateInt?' · intervention du '+esc(fmtD(r.dateInt)):''} · généré le ${fmtStamp(r.firstAt)}${r.versions>1?` · modifié ${r.versions-1} fois (dernière fois le ${fmtStamp(r.updatedAt)})`:''}${r.validBy?' · validé par '+esc(r.validBy):''}</div>
+    <div class="meta">${esc(r.typeNom||'')}${r.data&&r.data.f&&r.data.f.garantie?' · <b>sous garantie</b>'+(r.data.f.garRi?' (rapport d\'origine '+esc(r.data.f.garRi)+')':''):''}${r.dateInt?' · intervention du '+esc(fmtD(r.dateInt)):''} · généré le ${fmtStamp(r.firstAt)}${r.versions>1?` · modifié ${r.versions-1} fois (dernière fois le ${fmtStamp(r.updatedAt)})`:''}${r.validBy?' · validé par '+esc(r.validBy):''}</div>
     <div class="drop">${CUR&&CUR.id===r.id?'<span class="pill ok">Ouvert dans le formulaire</span>':`<button type="button" class="btn btn-line" data-hopen="${r.id}">Modifier ce rapport</button>`}<button type="button" class="btn btn-line" data-hdel="${r.id}">Supprimer</button></div></div>`).join('')
     :`<div class="empty">${HIST.length?'Aucun rapport ne correspond à la recherche.':'Aucun rapport pour l\'instant. Chaque rapport validé et généré en PDF est enregistré ici, sur cet appareil, et peut être rappelé pour être corrigé.'}</div>`}
 function renderEdit(){const el=$('editNotice');if(!CUR){el.hidden=true;el.innerHTML='';renderHist();return}
@@ -2274,6 +2274,7 @@ function take(r){const d=r.d,f=d.f||{};
   if(M&&Array.isArray(M.emb)&&M.emb.length){MES[type]=JSON.parse(JSON.stringify(M));if(d.choices&&d.choices.mesNA)choices.mesNA=true;else delete choices.mesNA;
     [...AUTO].filter(k=>/^mc?_/.test(k)).forEach(k=>AUTO.delete(k));$('mesBody').innerHTML=mesHTML();markAuto();mesOk=true}
   FOUND=[];$('garQ').value='';$('garList').innerHTML='';check();scheduleDraft();
+  setTimeout(nextRi,150);syncRi();
   $('garMod').focus();toast(`Intervention ${r.ri||''} reprise${mesOk?' avec ses relevés de mesures':''} : indiquez ce qui est modifié sous garantie`)}
 
 $('garantie').addEventListener('change',()=>{paint();
@@ -2287,11 +2288,30 @@ $('garList').addEventListener('click',ev=>{const b=ev.target.closest('[data-gar]
   take(r)});
 $('sn').addEventListener('input',check);
 
+/* Nouveau n° de rapport pour l'intervention sous garantie (le n° d'origine reste en référence) :
+   bac à ultrasons → n° automatique client/jour ; thermosoudeuses → n° suivant de l'année (GMAO), sinon « provisoire » (la GMAO attribue le n° suivant à l'envoi). */
+const pretK=()=>typeof kind!=='undefined'&&kind==='pret';
+async function nextRi(){if(pretK()||!$('garantie').checked||(typeof CUR!=='undefined'&&CUR))return;
+  const r=$('ri'),cur=r.value.trim(),orig=$('garRi').value.trim();
+  if(cur&&isProv())return;if(cur&&nzc(cur)!==nzc(orig))return;
+  if(cur){r.value='';r.dispatchEvent(new Event('input',{bubbles:true}))}
+  if(type==='bac'){$('client').dispatchEvent(new Event('change',{bubbles:true}));return}
+  const year=($('date').value||'').slice(0,4)||String(new Date().getFullYear()),re=new RegExp('^\\s*'+year+'\\s*-\\s*S\\s*(\\d+)\\s*$','i');
+  const rows=typeof window.gmaoGet==='function'?await window.gmaoGet(`rapports_intervention?select=numero&provisoire=eq.false&numero=ilike.${year}-S*`).catch(()=>null):null;
+  if(!$('garantie').checked||r.value.trim())return;
+  if(Array.isArray(rows)){let max=0;[...rows.map(x=>x.numero),...HIST.map(h=>h.ri)].forEach(n=>{const m=re.exec(n||'');if(m)max=Math.max(max,+m[1])});
+    if(max){r.value=`${year}-S${max+1}`;r.dispatchEvent(new Event('input',{bubbles:true}));scheduleDraft();toast(`Nouveau n° de rapport ${r.value} (sous garantie)`);return}}
+  if(!isProv()){$('riProv').checked=true;$('riProv').dispatchEvent(new Event('change',{bubbles:true}));scheduleDraft();
+    toast('N° de rapport provisoire : la GMAO attribuera le n° suivant à l\'envoi')}}
+{const sr=syncRi;syncRi=function(){sr.apply(this,arguments);if($('garantie').checked&&!pretK())$('barRi').textContent+=' · garantie'}}
+$('garantie').addEventListener('change',()=>{syncRi();if($('garantie').checked)setTimeout(nextRi,100)});
+
 /* Validation : ce qui a été modifié doit être décrit */
 {const vr=valReport;valReport=function(){vr.apply(this,arguments);if(!$('garantie').checked||(typeof kind!=='undefined'&&kind==='pret'))return;const w=[];
   if(!$('garRi').value.trim()&&!$('garDate').value)w.push("Rapport ou date de l'intervention d'origine non indiqués");
   if(!$('garPrev').value.trim())w.push("Ce qui avait été fait lors de l'intervention d'origine n'est pas renseigné");
   if(!$('garMod').value.trim())w.push('Ce qui a été modifié sous garantie n\'est pas renseigné');
+  if($('garRi').value.trim()&&nzc(riVal())===nzc($('garRi').value))w.push('Le n° de ce rapport est celui du rapport d\'origine : il faut un nouveau n° pour l\'intervention sous garantie');
   if(w.length)$('valBody').insertAdjacentHTML('afterbegin',`<div class="notice warn"><b>Intervention sous garantie</b><ul>${w.map(m=>`<li>${esc(m)}</li>`).join('')}</ul></div>`)}}
 
 /* Rapport rappelé, rubrique effacée, nouveau rapport, changement intervention / prêt */
