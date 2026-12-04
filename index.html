@@ -2325,6 +2325,35 @@ if($('mesBody'))$('mesBody').innerHTML=mesHTML();
 })();
 </script>
 <script>
+/* ===== Bac à ultrasons : n° de rapport automatique AAAA-CCCCMMJJ/NN =====
+   AAAA = année, CCCC = 4 premières lettres du client (sans espaces ni accents), MMJJ = mois et jour de l'intervention,
+   NN = rang du rapport de ce jour pour ce client (01, 02…), d'après les rapports de l'appareil et ceux de la GMAO.
+   Ex. CHR ORLEANS le 05.12.2026 : 2026-CHRO1205/01, puis 2026-CHRO1205/02. Un n° tapé à la main n'est jamais remplacé. */
+(()=>{let auto='',tm=null,seq=0;
+const code=()=>$('client').value.normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,4);
+function base(){const d=$('date').value,c=code();if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||!c)return'';return `${d.slice(0,4)}-${c}${d.slice(5,7)}${d.slice(8,10)}/`}
+const on=()=>type==='bac'&&!isPret()&&!isProv()&&!(typeof CUR!=='undefined'&&CUR);
+function put(v){const r=$('ri');if(r.value===v)return;r.value=v;auto=v;r.dispatchEvent(new Event('input',{bubbles:true}));scheduleDraft()}
+async function calc(){const r=$('ri'),cur=r.value.trim();$('ri').placeholder=type==='bac'?'2026-CHRO1205/01':'2026-S323';
+  if(!on()||(cur&&cur!==auto))return;
+  const b=base();if(!b){if(cur&&cur===auto){put('');auto=''}return}
+  const re=new RegExp('^'+b.replace(/[.*+?^${}()|[\]\\\/-]/g,'\\$&')+'(\\d+)$');let max=0;
+  HIST.forEach(h=>{const m=re.exec((h.ri||'').trim());if(m)max=Math.max(max,+m[1])});
+  put(b+String(max+1).padStart(2,'0'));
+  const my=++seq;if(typeof window.gmaoGet!=='function'||!navigator.onLine)return;
+  const rows=await window.gmaoGet(`rapports_intervention?select=numero&numero=like.${encodeURIComponent(b+'*')}`).catch(()=>null);
+  if(my!==seq||!Array.isArray(rows)||$('ri').value!==auto)return;
+  rows.forEach(x=>{const m=re.exec((x.numero||'').trim());if(m)max=Math.max(max,+m[1])});put(b+String(max+1).padStart(2,'0'))}
+const soon=()=>{clearTimeout(tm);tm=setTimeout(calc,400)};
+$('client').addEventListener('input',soon);$('client').addEventListener('change',soon);$('date').addEventListener('change',soon);
+$('riProv').addEventListener('change',soon);
+document.addEventListener('click',e=>{if(e.target.closest('#typeSel [data-type],#kindSel [data-kind],#cliList'))setTimeout(calc,50)});
+{const nr=window.newReport;window.newReport=function(){nr.apply(this,arguments);auto='';setTimeout(calc,50)}}
+{const ad=applyDraft;applyDraft=function(d){ad(d);auto='';setTimeout(calc,50)}}
+setTimeout(calc,800);
+})();
+</script>
+<script>
 /* Fonctionnement hors connexion : met l'application en cache après la première ouverture */
 if('serviceWorker' in navigator && location.protocol==='https:'){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
 </script>
