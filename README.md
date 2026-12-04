@@ -16,7 +16,7 @@ Fonctionne sur téléphone, tablette et ordinateur, **même sans connexion inter
 ## Fonctions
 
 - **Type de rapport choisi en premier** : *Rapport d'intervention* ou *Soudeuse de prêt*, puis le type de machine.
-- Deux types de machine : **thermosoudeuse à défilement** (ex. HM3010DCV) et **thermosoudeuse impulsion** (ex. HM660ASV) ; les cases s'adaptent au type choisi.
+- Trois types de machine : **thermosoudeuse à défilement** (ex. HM3010DCV), **thermosoudeuse impulsion** (ex. HM660ASV) et **thermosoudeuse de fabrication sachets** (HM8000ASV : contrôles d'intégrité, rouleaux d'avancement et pièces de 2e / 3e niveau, contrôles température / pression > 350 N / longueur de coupe / essais de coupe, relevés T°, ts, tc, pression et longueur de coupe) ; les cases s'adaptent au type choisi. Le rapport HM8000ASV porte sa propre version, « Hm8000-ver1.0 », en pied de page.
 - **Autre type de soudeuse** : rubriques, points de contrôle (Contrôlé / Remplacé / N/A ou Oui / Non) et mesures modifiables selon la machine, avec le nom du type de soudeuse ; enregistrables comme **modèles** sur l'appareil pour les réutiliser.
 - **Envoi automatique à la GMAO** (encadré « ☁ Envoi à la GMAO » dans « Rapports enregistrés ») : chaque rapport validé part dans la table `rapports_intervention` de la GMAO dès qu'il y a internet. Dans la GMAO (/ssti), la session de l'utilisateur connecté est fournie par la GMAO ; ouvert seul, connexion une fois avec ses identifiants GMAO. Identifiant fixe par rapport (pas de doublon) ; un rapport provisoire reçoit le numéro suivant de l'année (AAAA-Snnn, ou AAAA-SPnnn pour un prêt). Liste dans la GMAO : /rapports.
 - **Nouveau rapport** en un appui : le formulaire repart vide ; le rapport en cours est mis de côté sur l'appareil et le bandeau « Reprendre ce rapport » permet de le récupérer. Depuis la GMAO, le bouton « Nouveau rapport » de la liste des rapports ouvre le formulaire vide (`?nouveau=1`).
@@ -73,7 +73,7 @@ Appli d'étalonnage interne (procédure PRO-MET-001) : https://ssti92350-afk.git
 
 ## Versions du formulaire
 
-La version est imprimée en bas à droite de chaque page du PDF (« Form. V1 ») et affichée en bas du formulaire (`VERSION_FORMULAIRE` dans `index.html`).
+La version est imprimée en bas à droite de chaque page du PDF (« Form. V1 » ; « Hm8000-ver1.0 » pour le rapport HM8000ASV, qui a sa propre version, `VERSION_TYPE` dans `index.html`) et affichée en bas du formulaire (`VERSION_FORMULAIRE` dans `index.html`).
 Chaque modification significative, validée comme nouvelle version, ajoute une ligne ici et dans `src/lib/versions.ts` de la GMAO ; la page Aide de la GMAO archive chaque version (notes en PDF + copie exacte du formulaire) dans Drive, dossier « Versions GMAO SSTI / Rapport d'intervention », recopié sur le Synology.
 La référence documentaire par type de rapport (réf., version, date d'application, ex. ENR-SAV-07) se règle dans l'administration du formulaire.
 

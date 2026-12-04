@@ -113,7 +113,7 @@ canvas{width:100%;height:120px;background:var(--paper);border:1px dashed var(--m
 .bar-title small{overflow-wrap:anywhere}
 /* Soudeuse de prêt : champs propres à chaque type de rapport et de machine */
 body[data-kind="pret"] .int-only,body:not([data-kind="pret"]) .pret-only{display:none!important}
-body[data-mtype="impul"] .pv-defil,body[data-mtype="defil"] .pv-impul,body:not([data-mtype="autre"]) .autre-only{display:none!important}
+body[data-mtype="impul"] .pv-defil,body[data-mtype="sach"] .pv-defil,body[data-mtype="defil"] .pv-impul,body:not([data-mtype="autre"]) .autre-only{display:none!important}
 .ae-sec{border:1px solid var(--line);border-radius:8px;padding:10px;display:grid;gap:8px}
 .ae-sec textarea{font-size:14px}
 .ae-h{display:flex;gap:8px;flex-wrap:wrap;align-items:end}.ae-h .f{flex:1;min-width:180px}
@@ -500,6 +500,12 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding-top:4px}
         <div class="f"><label for="cDocVer_impul">Version / indice</label><input id="cDocVer_impul" class="mono" placeholder="2"></div>
         <div class="f"><label for="cDocDate_impul">Date d'application</label><input id="cDocDate_impul" type="date"></div>
       </div>
+      <div class="lbl">Thermosoudeuse de fabrication sachets</div>
+      <div class="grid">
+        <div class="f"><label for="cDocRef_sach">Référence du document</label><input id="cDocRef_sach" class="mono" placeholder="Hm8000-ver1.0"></div>
+        <div class="f"><label for="cDocVer_sach">Version / indice</label><input id="cDocVer_sach" class="mono" placeholder="1.0"></div>
+        <div class="f"><label for="cDocDate_sach">Date d'application</label><input id="cDocDate_sach" type="date"></div>
+      </div>
       <div class="lbl">Autre type de soudeuse</div>
       <div class="grid">
         <div class="f"><label for="cDocRef_autre">Référence du document</label><input id="cDocRef_autre" class="mono"></div>
@@ -658,6 +664,9 @@ const $=id=>document.getElementById(id);
 const CONFIG_DEFAUT=JSON.parse(document.getElementById('cfgData').textContent);
 /* Version du formulaire (historique : README « Versions », archivée dans Drive depuis la page Aide de la GMAO). À augmenter à chaque nouvelle version validée par VAL. */
 const VERSION_FORMULAIRE='V1';
+/* Rapports ayant leur propre version (indiquée sur le modèle d'origine) : HM8000ASV = « Hm8000-ver1.0 » */
+const VERSION_TYPE={sach:'Hm8000-ver1.0'};
+function verForm(){const k=typeof kind!=='undefined'&&kind==='pret'?'':VERSION_TYPE[type];return k||'Form. '+VERSION_FORMULAIRE}
 const CFG_PRET={titrePret:'RAPPORT SOUDEUSE DE PRÊT – REQUALIFICATION OPÉRATIONNELLE',normePret:'Selon NF EN 11607-2',docRef_pret:'SSTI RSP',docVer_pret:'1.0'};
 let CFG=(()=>{try{const v=JSON.parse(localStorage.getItem('ssti_cfg'));if(v&&v.hash)return {...CFG_PRET,...CONFIG_DEFAUT,...v}}catch(e){}return {...CFG_PRET,...CONFIG_DEFAUT}})();
 /* Logo commun : celui de la version en ligne s'impose sur tous les appareils et tous les rapports */
@@ -676,12 +685,12 @@ const hashCode=c=>sha256('ssti-rapport:'+c);
 function applyCfg(){const L=$('hLogo');if(CFG.logo){L.src=CFG.logo;L.hidden=false;L.style.width=(CFG.logoW||35)+'mm';
     L.style.justifySelf={gauche:'start',centre:'center',droite:'end'}[CFG.logoPos||'gauche']}else{L.hidden=true;L.removeAttribute('src')}
   $('hTitre').textContent=CFG.titre;$('hNorme').textContent=CFG.norme;
-  $('fTxt').innerHTML=`<b>${esc(CFG.societe)}</b> – ${esc(CFG.adresse)} – Tél : ${esc(CFG.tel)}<br>${esc(CFG.email)}`+(docLine()?`<br><span class="mono">${esc(docLine())}</span>`:'')+`<br><span class="mono">Formulaire ${VERSION_FORMULAIRE}</span>`}
+  $('fTxt').innerHTML=`<b>${esc(CFG.societe)}</b> – ${esc(CFG.adresse)} – Tél : ${esc(CFG.tel)}<br>${esc(CFG.email)}`+(docLine()?`<br><span class="mono">${esc(docLine())}</span>`:'')+`<br><span class="mono">Formulaire ${verForm().replace(/^Form\. /,'')}</span>`}
 /* Référence qualité : « Réf. ENR-SAV-07 – Version 3 du 01.12.2026 » */
 function docLine(){const g=k=>String(CFG[k+'_'+(typeof kind!=='undefined'&&kind==='pret'?'pret':type)]||'').trim(),r=g('docRef'),v=g('docVer'),d=g('docDate')?fmtD(g('docDate')):'';
   const ver=v?('Version '+v.replace(/^v(ersion)?\s*/i,'')+(d?' du '+d:'')):(d?'Applicable le '+d:'');return [r?'Réf. '+r:'',ver].filter(Boolean).join(' – ')}
 function footerLine(){return `${CFG.societe} – ${CFG.adresse} – Tél : ${CFG.tel} – ${CFG.email}`}
-const CF={cTitre:'titre',cNorme:'norme',cTitrePret:'titrePret',cNormePret:'normePret',cSociete:'societe',cAdresse:'adresse',cTel:'tel',cEmail:'email',cDocPos:'docPos'};['defil','impul','autre','pret'].forEach(t=>['DocRef','DocVer','DocDate'].forEach(k=>CF['c'+k+'_'+t]=k[0].toLowerCase()+k.slice(1)+'_'+t));
+const CF={cTitre:'titre',cNorme:'norme',cTitrePret:'titrePret',cNormePret:'normePret',cSociete:'societe',cAdresse:'adresse',cTel:'tel',cEmail:'email',cDocPos:'docPos'};['defil','impul','sach','autre','pret'].forEach(t=>['DocRef','DocVer','DocDate'].forEach(k=>CF['c'+k+'_'+t]=k[0].toLowerCase()+k.slice(1)+'_'+t));
 let admTries=0,admUntil=0;
 const SETS={chk:[['Contrôlé','c'],['Remplacé','r'],['N/A','n']],yn:[['Oui','c'],['Non','k']],ok:[['Conforme','c'],['Non conforme','k']]};
 /* « Autre type de soudeuse » : rubriques et mesures modifiables selon la machine */
@@ -700,6 +709,12 @@ const TYPES={
    ['Contrôle qualité / interventions','chk',['Inspection visuelle','Mise en route, contrôle autotest','Contrôle du clavier','Nettoyage interne de la soudeuse','Téflons mâchoire supérieure','Téflons mâchoire inférieure','Ruban de chauffe supérieur','Ruban de chauffe inférieur','Contrôle et calibration T° ambiante','Contrôle pression de scellage','Contrôle du système de coupe']],
    ['Réglage et contrôle final','yn',['Synchronisation électrique (système zéro)','Contrôle visuel intégrité soudure',"Contrôle d'intégrité soudure – largeur 6 à 8 mm"]]],
   champs:[["Type d'emballage",'ULTRA',''],['TS consigne (°C, ±3 °C)','145','°C'],['TS mesurée (°C)','','°C'],['ts – temps de soudure (s)','2','s'],['tc – temps de refroidissement (s)','3','s'],['T° ambiante (°C)','','°C',true],['Pression de scellage (N)','','N']]},
+ sach:{nom:'Thermosoudeuse de fabrication sachets',ex:'ex. HM8000ASV',titre:'THERMOSOUDEUSE DE FABRICATION SACHETS',
+  sections:[
+   ["Contrôles d'intégrité / remplacement",'chk',['Inspection visuelle','Nettoyage interne de la machine',"Courroie d'entraînement",'Vérification couteau + courroie','Téflon fer chauffant','Réglage / ajustement des ensembles','Vérification taille de coupe','Vérification entraînement papier']],
+   ['Pièces de 2e et 3e niveau','chk',["Rouleau d'avancement 1","Rouleau d'avancement 2",'Système de déplacement tampon','Bloc de soudure','Sonde de température','Moteur principal']],
+   ['Contrôles','yn',['Vérification température','Étalonnage machine température','Vérification qualité de soudure','Contrôle de la pression (> 350 N)','Contrôle longueur de coupe','Essais coupe manuelle + coupe automatique']]],
+  champs:[["Type d'emballage",'BOP',''],['T° consigne (°C)','180','°C'],['T° mesurée (°C)','','°C'],['ts – temps de soudure (s)','2','s'],['tc – temps de refroidissement (s ou ECO)','ECO',''],['Pression mesurée (N, > 350 N)','','N'],['Longueur de coupe consigne (mm)','1000','mm'],['Longueur de coupe mesurée (mm)','','mm']]},
  autre:{get nom(){const e=document.getElementById('autreNom');return (e&&e.value.trim())||'Autre type de soudeuse'},ex:'Rubriques modifiables selon la machine',
   get titre(){return this.nom.toUpperCase()},get sections(){return AUTRE.sections},get champs(){return AUTRE.champs}}
 };
@@ -757,7 +772,7 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('.chip');if(!b)
 /* Pièces de 2e et 3e niveau : « Contrôlé » (à passer en « Remplacé » à la main si la pièce est changée) */
 const isLvl2=si=>{const s=TYPES[type].sections[si];return !!s&&/niveau/i.test(s[0])};
 function allOkValue(item,set,si){if(set==='yn')return'Oui';if(set==='ok')return'Conforme';if(si!=null&&isLvl2(si))return'Contrôlé';
-  return /^(inspection|nettoyage|mise en route|contr[ôo]le|v[ée]rification|[ée]talonnage|synchronisation|calibration)/i.test(item.trim())?'Contrôlé':'Remplacé'}
+  return /^(inspection|nettoyage|mise en route|contr[ôo]le|v[ée]rification|[ée]talonnage|synchronisation|calibration|r[ée]glage|essais?)/i.test(item.trim())?'Contrôlé':'Remplacé'}
 function syncAllOk(){const t=TYPES[type];document.querySelectorAll('[data-allok]').forEach(cb=>{const s=t.sections[+cb.dataset.allok];if(!s)return;
   const[, set,items]=s;cb.checked=items.length>0&&items.every(i=>choices[type+'|'+i]===allOkValue(i,set,+cb.dataset.allok))&&othLines(+cb.dataset.allok).every(o=>choices[o.k]===allOkValue(o.name,set,+cb.dataset.allok))})}
 /* Lignes ajoutées dans chaque rubrique : intitulé, réponse, commentaire facultatif, option « garder pour les prochains rapports » */
@@ -1050,7 +1065,7 @@ function buildPdf(){
   open(nn(),'Critères de soudure',44);
   {const emb=[...PRET_EMB.filter(([id])=>ck(id)).map(([,l])=>l),...(ck('pEmbAutreChk')?['Autre'+(v('pEmbAutre')?' : '+v('pEmbAutre'):'')]:[])].join(', ');
     fields([["Type d'emballage",emb]],1);
-    const crit=[['T° de scellage',wu(v('pTemp'),'°C')],['Pression de scellage',wu(v('pPress'),'N')],...(type==='impul'?[['ts – temps de soudure',wu(v('pTs'),'s')],['tc – temps de refroidissement',wu(v('pTc'),'s')]]:type==='defil'?[['Vitesse de scellage',wu(v('pVit'),'m/min')]]:[['Vitesse de scellage',wu(v('pVit'),'m/min')],['ts – temps de soudure',wu(v('pTs'),'s')],['tc – temps de refroidissement',wu(v('pTc'),'s')]].filter(x=>x[1]))];
+    const crit=[['T° de scellage',wu(v('pTemp'),'°C')],['Pression de scellage',wu(v('pPress'),'N')],...(type==='impul'||type==='sach'?[['ts – temps de soudure',wu(v('pTs'),'s')],['tc – temps de refroidissement',wu(v('pTc'),'s')]]:type==='defil'?[['Vitesse de scellage',wu(v('pVit'),'m/min')]]:[['Vitesse de scellage',wu(v('pVit'),'m/min')],['ts – temps de soudure',wu(v('pTs'),'s')],['tc – temps de refroidissement',wu(v('pTc'),'s')]].filter(x=>x[1]))];
     fields(crit,crit.length);qcm('Intégrité de la soudure','ok',choices['pret|integ'],false)}
   close();
   open(nn(),'SAV / remarques');doc.setFont('helvetica','normal');doc.setFontSize(9.5);
@@ -1097,7 +1112,7 @@ function buildPdf(){
     doc.setFont('helvetica','bold');doc.text(so,x0,287.2);doc.setFont('helvetica','normal');doc.text(rest,x0+sw1,287.2);
     doc.text(CFG.email||'',W/2,290.8,{align:'center'});
     if(dlBot){doc.setFont('helvetica','bold');doc.text(doc.splitTextToSize(dl,62)[0],M,290.8);doc.setFont('helvetica','normal')}
-    doc.text(`${riVal()||''}  ·  Form. ${VERSION_FORMULAIRE}  ·  page ${i}/${pages}`,W-M,290.8,{align:'right'});
+    doc.text(`${riVal()||''}  ·  ${verForm()}  ·  page ${i}/${pages}`,W-M,290.8,{align:'right'});
     if(isProv()){try{doc.saveGraphicsState();doc.setGState(new doc.GState({opacity:0.1}));doc.setFont('helvetica','bold');doc.setFontSize(80);doc.setTextColor(180,91,8);
       doc.text('PROVISOIRE',W/2+10,175,{angle:45,align:'center'});doc.restoreGraphicsState()}catch(e){}}}
   return doc;
@@ -1177,13 +1192,13 @@ Règles :
 - Ne recopie que ce qui est écrit dans les notes. N'invente rien. Si une information est absente, mets null (ou omets la clé).
 - Si un mot ou un chiffre est difficile à lire, donne ta meilleure lecture et ajoute une phrase courte dans "doutes" (ex. "N° de série : 438780 ou 438786 ?").
 - Abréviations courantes : RAS/OK/✓ = Contrôlé ou Oui ; "chgt", "rempl.", "neuf" = Remplacé ; "NC" = Non conforme ; "C" = Conforme.
-- Choisis le type de machine : "defil" (thermosoudeuse à défilement, ex. HM3010DCV : courroies, galet, vitesse en m/min) ou "impul" (thermosoudeuse impulsion, ex. HM660ASV : mâchoires, ruban de chauffe, ts/tc).
+- Choisis le type de machine : "defil" (thermosoudeuse à défilement, ex. HM3010DCV : courroies, galet, vitesse en m/min) ou "impul" (thermosoudeuse impulsion, ex. HM660ASV : mâchoires, ruban de chauffe, ts/tc) ou "sach" (thermosoudeuse de fabrication sachets, ex. HM8000ASV : rouleaux d'avancement, couteau, longueur de coupe).
 - Pour points_de_controle et releves, utilise EXACTEMENT les libellés et valeurs fournis ci-dessous. Valeurs numériques sans unité, point décimal.
 - Dates au format AAAA-MM-JJ (date d'intervention) et AAAA-MM (prochaine révision).
 Définition des types :
 ${JSON.stringify(T)}
 Réponds avec uniquement ce JSON :
-{"type":"defil|impul","ri":null,"date":null,"client":null,"contact":null,"adresse":null,"cp_ville":null,"fabricant":null,"modele":null,"numero_serie":null,"version_software":null,"date_fabrication":null,"compteur":null,"defaut_signale":"PRÉVENTIF|CURATIF|AUTRE|null","defaut_constate":null,
+{"type":"defil|impul|sach","ri":null,"date":null,"client":null,"contact":null,"adresse":null,"cp_ville":null,"fabricant":null,"modele":null,"numero_serie":null,"version_software":null,"date_fabrication":null,"compteur":null,"defaut_signale":"PRÉVENTIF|CURATIF|AUTRE|null","defaut_constate":null,
 "points_de_controle":{"<libellé exact>":"<valeur possible exacte>"},"sealcheck_non_realisable":false,
 "emballages":[{"<libellé de relevé par emballage>":"valeur"}],"releves_communs":{"<libellé>":"valeur"},
 "remarques":null,"conformite":"Conforme|Non conforme|null","prochaine_revision":null,"technicien":null,"doutes":["..."]}`}
@@ -1534,7 +1549,7 @@ function valPret(){const miss=[],warn=[],t=TYPES[type],ck=id=>$(id).checked,tv=i
   if(!PRET_PR.some(([id])=>ck(id)))warn.push('Aucune preuve de contrôle cochée (échantillons sachets, Seal check)');
   if(!PRET_EMB.some(([id])=>ck(id))&&!ck('pEmbAutreChk'))warn.push("Type d'emballage non coché");
   if(ck('pEmbAutreChk')&&!tv('pEmbAutre'))warn.push('Emballage « Autre » non précisé');
-  const crit=[['pTemp','T° de scellage'],['pPress','Pression de scellage'],...(type==='impul'?[['pTs','ts'],['pTc','tc']]:type==='defil'?[['pVit','Vitesse de scellage']]:[])].filter(([id])=>!tv(id)).map(x=>x[1]);
+  const crit=[['pTemp','T° de scellage'],['pPress','Pression de scellage'],...(type==='impul'||type==='sach'?[['pTs','ts'],['pTc','tc']]:type==='defil'?[['pVit','Vitesse de scellage']]:[])].filter(([id])=>!tv(id)).map(x=>x[1]);
   if(crit.length)warn.push('Critères de soudure non renseignés : '+crit.join(', '));
   if(!sel.size)warn.push('Aucun appareil de mesure sélectionné (thermocouple, dynamomètre)');
   const exp=EQ.filter(e=>sel.has(e.id)&&status(e).k==='bad');if(exp.length)warn.push('Appareil utilisé avec certificat expiré : '+exp.map(e=>e.n).join(', '));
@@ -1890,7 +1905,7 @@ const nz=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUppe
 const pret=()=>typeof kind!=='undefined'&&kind==='pret';
 /** Modèles HAWO « …DC… » : à défilement ; autres HM… : à impulsion ; sinon type inchangé. */
 const guess=m=>{const x=String(m||'').toUpperCase().replace(/\s+/g,'');const k=window.modeleType&&window.modeleType(m);if(k)return k;
-  return /DC/.test(x)||/^HM\d+D$/.test(x)||/^(HD|HPL|ECOPA)/.test(x)?'defil':/^HM\d/.test(x)?'impul':''};
+  return /^HM8000/.test(x)?'sach':/DC/.test(x)||/^HM\d+D$/.test(x)||/^(HD|HPL|ECOPA)/.test(x)?'defil':/^HM\d/.test(x)?'impul':''};
 async function refresh(force){const A=window.__gmaoApi;if(!A||loading)return;if(!force&&M.length&&Date.now()-at<6e5)return;loading=true;
   try{const t=await A.token();if(!t)return;
     const r=await fetch(A.url+'/rest/v1/rpc/machines_connues',{method:'POST',headers:{apikey:A.key,Authorization:'Bearer '+t,'Content-Type':'application/json'},body:'{}'});
@@ -2086,14 +2101,14 @@ window.__gmaoMachines={refresh,render,list:()=>M};
   $('sig1').addEventListener('pointerdown',()=>{if(na.checked){na.checked=false;paint()}});
   paint()})();
 /* ===== Modèle de soudeuse : menu déroulant selon le type (défilement / impulsion), modèles ajoutés gardés sur l'appareil =====
-   La HM 8000 ASV aura son propre rapport (à venir). « Autre type de soudeuse » et soudeuse de prêt : saisie libre. */
-(()=>{const BASE={defil:['HM3010DCV','HM3020DCV','HM880DCV','HM850DCV','HM950DCV','HM780DCV','HM500D','HD680','HM4000','HPL3000','ECOPAK03','ECOPAK05','ECOPAK06','ECOPAK07'],impul:['HM500ASV','HM660ASV']};
+   HM8000ASV : thermosoudeuse de fabrication sachets. « Autre type de soudeuse » et soudeuse de prêt : saisie libre. */
+(()=>{const BASE={defil:['HM3010DCV','HM3020DCV','HM880DCV','HM850DCV','HM950DCV','HM780DCV','HM500D','HD680','HM4000','HPL3000','ECOPAK03','ECOPAK05','ECOPAK06','ECOPAK07'],impul:['HM500ASV','HM660ASV'],sach:['HM8000ASV']};
   const MK='ssti_modeles',nz=x=>String(x||'').toUpperCase().replace(/\s+/g,'');
-  let ADD=(()=>{try{const v=JSON.parse(localStorage.getItem(MK));if(v&&typeof v==='object')return{defil:[],impul:[],...v}}catch(e){}return{defil:[],impul:[]}})();
+  let ADD=(()=>{try{const v=JSON.parse(localStorage.getItem(MK));if(v&&typeof v==='object')return{defil:[],impul:[],sach:[],...v}}catch(e){}return{defil:[],impul:[],sach:[]}})();
   const list=t=>[...(BASE[t]||[]),...(ADD[t]||[])];
-  window.modeleType=m=>{const x=nz(m);if(!x)return'';return ['defil','impul'].find(t=>list(t).some(y=>nz(y)===x))||''};
+  window.modeleType=m=>{const x=nz(m);if(!x)return'';return ['defil','impul','sach'].find(t=>list(t).some(y=>nz(y)===x))||''};
   const S=$('modeleSel'),I=$('modele');
-  const on=()=>(type==='defil'||type==='impul')&&!(typeof kind!=='undefined'&&kind==='pret');
+  const on=()=>(type==='defil'||type==='impul'||type==='sach')&&!(typeof kind!=='undefined'&&kind==='pret');
   let last=null,lastT=null,free=false;
   function paint(){last=I.value;lastT=type+(typeof kind!=='undefined'?kind:'');if(!on()){S.hidden=true;I.hidden=false;return}
     const L=list(type),cur=I.value.trim(),hit=L.find(y=>nz(y)===nz(cur));
@@ -2105,7 +2120,7 @@ window.__gmaoMachines={refresh,render,list:()=>M};
   S.addEventListener('change',()=>{const v=S.value;
     if(v==='__autre'){free=true;if(window.modeleType(I.value))set('');paint();I.focus();return}
     free=false;
-    if(v==='__add'){const n=(prompt('Nouveau modèle de '+(type==='defil'?'soudeuse à défilement':'soudeuse impulsion')+' (ex. HM3030DCV, chiffres collés aux lettres) :')||'').replace(/\s+/g,'');
+    if(v==='__add'){const n=(prompt('Nouveau modèle de '+(type==='defil'?'soudeuse à défilement':type==='sach'?'soudeuse de fabrication sachets':'soudeuse impulsion')+' (ex. HM3030DCV, chiffres collés aux lettres) :')||'').replace(/\s+/g,'');
       if(!n){paint();return}
       if(!list(type).some(y=>nz(y)===nz(n))){ADD[type]=[...(ADD[type]||[]),n];try{localStorage.setItem(MK,JSON.stringify(ADD))}catch(e){}toast('Modèle '+n+' ajouté à la liste')}
       set(n);paint();scheduleDraft();return}
@@ -2121,10 +2136,10 @@ window.__gmaoMachines={refresh,render,list:()=>M};
   /* Modèle rempli par la GMAO, le QR code ou la lecture des notes : le menu suit */
   setInterval(()=>{if(document.activeElement!==I&&(I.value!==last||type+(typeof kind!=='undefined'?kind:'')!==lastT)){if(I.value!==last&&window.modeleType(I.value))free=false;paint()}},700);
   paint()})();
-/* ===== Préventif : toutes les rubriques de contrôle remplies d'office (défilement et impulsion), chaque ligne reste modifiable =====
+/* ===== Préventif : toutes les rubriques de contrôle remplies d'office (défilement, impulsion, fabrication sachets), chaque ligne reste modifiable =====
    Seules les lignes encore vides sont remplies. En repassant en curatif/autre, les réponses mises d'office et non modifiées sont retirées. */
 (()=>{let AUTOP=new Map();
-  const ok=()=>$('defSig').value==='PRÉVENTIF'&&(type==='defil'||type==='impul')&&!(typeof kind!=='undefined'&&kind==='pret');
+  const ok=()=>$('defSig').value==='PRÉVENTIF'&&(type==='defil'||type==='impul'||type==='sach')&&!(typeof kind!=='undefined'&&kind==='pret');
   function lines(){const out=[];TYPES[type].sections.forEach(([,set,items],si)=>{items.forEach(i=>out.push([type+'|'+i,allOkValue(i,set,si)]));othLines(si).forEach(o=>out.push([o.k,allOkValue(o.name,set,si)]))});return out}
   function repaint(){document.querySelectorAll('#dyn .chip').forEach(x=>x.setAttribute('aria-pressed',choices[x.dataset.k]===x.dataset.v));syncAllOk()}
   function fill(){if(!ok())return 0;let n=0;lines().forEach(([k,v])=>{if(choices[k])return;choices[k]=v;AUTOP.set(k,v);AUTO.delete('k:'+k);n++});if(n){repaint();scheduleDraft()}return n}
