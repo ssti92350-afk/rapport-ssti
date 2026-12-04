@@ -142,6 +142,7 @@ body[data-mtype="impul"] .pv-defil,body[data-mtype="sach"] .pv-defil,body[data-m
 .btn-main-in{background:var(--accent);color:var(--accent-fg)}
 .auto{outline:2px solid var(--warn)!important;outline-offset:1px;background:var(--warn-soft)!important}
 .row.auto{outline-offset:-2px;border-radius:6px;padding-inline:6px}
+body[data-kind="pret"] #ocrSec,body[data-mtype="bac"] #ocrSec{display:none!important}
 .ocr-thumbs{display:flex;gap:8px;flex-wrap:wrap}.ocr-thumbs img{width:72px;height:72px;object-fit:cover;border-radius:6px;border:1px solid var(--line)}
 .modal{position:fixed;inset:0;z-index:30;background:color-mix(in srgb,#000 45%,transparent);display:grid;place-items:center;
   padding-block:calc(16px + env(safe-area-inset-top,0px)) calc(16px + env(safe-area-inset-bottom,0px));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
@@ -266,17 +267,19 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding-top:4px}
   </div></section>
   <div id="suiviNotice" class="int-only" hidden></div>
 
-  <section id="ocrSec" hidden><h2><span class="n">✎</span>Remplir depuis mes notes manuscrites</h2><div class="body">
-    <div id="ocrOff" class="empty">La lecture des notes manuscrites nécessite une connexion internet et fonctionne dans la version Claude du rapport. Dans cette version, remplissez le rapport à la main.</div>
-    <div id="ocrOn" hidden style="display:grid;gap:10px">
-      <div class="empty">Photographiez vos notes (une ou plusieurs pages). Claude les lit et pré-remplit le rapport. Les champs remplis automatiquement sont surlignés en orange : vérifiez-les avant de valider.</div>
+  <section id="ocrSec"><h2><span class="n">✎</span>Remplir depuis mes notes manuscrites</h2><div class="body">
+    <div id="ocrOff" class="empty" hidden></div>
+    <div id="ocrOn" style="display:grid;gap:10px">
+      <div class="empty">Choisissez d'abord le client, puis photographiez vos notes (échantillon d'emballage, feuille… jusqu'à 5 photos). La lecture remplit la machine, les points de contrôle, les relevés et les remarques ; le client n'est jamais modifié. Les champs remplis automatiquement sont surlignés en orange : vérifiez-les avant de valider. Sans internet, les photos sont gardées et lues automatiquement au retour de la connexion.</div>
       <div class="drop">
         <label class="btn btn-line" for="ocrIn">Photographier / choisir les notes</label><input id="ocrIn" type="file" accept="image/*" multiple>
-        <button class="btn btn-main-in" type="button" id="ocrGo" disabled>Lire et remplir le rapport</button>
+        <button class="btn btn-main-in" type="button" id="ocrGo" disabled>Lire et remplir ce rapport</button>
+        <button class="btn btn-line" type="button" id="ocrQAdd" disabled title="Plusieurs machines chez ce client : une série de photos par machine">+ Mettre en file (une machine)</button>
         <button class="btn btn-line" type="button" id="ocrStop" hidden>Arrêter</button>
       </div>
       <div id="ocrThumbs" class="ocr-thumbs"></div>
       <div id="ocrMsg" class="lbl" aria-live="polite"></div>
+      <div id="ocrQ" class="mgr"></div>
     </div>
   </div></section>
 
@@ -671,7 +674,7 @@ const $=id=>document.getElementById(id);
 /* Réglages verrouillés par code : modifiables uniquement par l'administrateur */
 const CONFIG_DEFAUT=JSON.parse(document.getElementById('cfgData').textContent);
 /* Version du formulaire (historique : README « Versions », archivée dans Drive depuis la page Aide de la GMAO). À augmenter à chaque nouvelle version validée par VAL. */
-const VERSION_FORMULAIRE='V1';
+const VERSION_FORMULAIRE='V2';
 /* Rapports ayant leur propre version (indiquée sur le modèle d'origine) : HM8000ASV = « Hm8000-ver1.0 » */
 /* Remarques / divers par défaut selon le type de rapport */
 function remDef(){return (TYPES[type]&&TYPES[type].rem)||"Remplacement des éléments d'usure inclus au préventif."}
@@ -763,6 +766,11 @@ const TYPES={
  autre:{get nom(){const e=document.getElementById('autreNom');return (e&&e.value.trim())||'Autre type de soudeuse'},ex:'Rubriques modifiables selon la machine',
   get titre(){return this.nom.toUpperCase()},get sections(){return AUTRE.sections},get champs(){return AUTRE.champs}}
 };
+/* N° de lot d'emballage : un champ par emballage (défilement, impulsion, fabrication sachets, autre type), facultatif.
+   Rempli : imprimé dans le PDF ; vide : absent du PDF, et la validation propose de l'ajouter. */
+const LOT_EMB="N° de lot d'emballage";
+['defil','impul','sach'].forEach(k=>TYPES[k].champs.push([LOT_EMB,'','']));
+Object.defineProperty(TYPES.autre,'champs',{get(){return [...AUTRE.champs,[LOT_EMB,'','']]},configurable:true});
 const DEF_EQ=[
  {id:'e1',n:'Thermomètre RS 1316',s:'160203433',c:'2604132601',e:''},
  {id:'e2',n:'Dynamomètre FGV-100XY',s:'Y9525H047',c:'CEFTC26090014',e:''},
@@ -1080,7 +1088,7 @@ function buildPdf(){
   const withU=(val,u)=>{if(choices.mesNA)return 'N/A';val=(val||'').trim();return val?(u&&!val.toLowerCase().endsWith(u.toLowerCase())?`${val} ${u}`:val):''};
   open(nn(),'Relevés de mesures'+(choices.mesNA?' – non applicable':S.emb.length>1?` – ${S.emb.length} ${(t.bloc||'emballage').toLowerCase()}s`:''));
   const com=t.champs.map((c,i)=>c[3]?[lab(c[0]),withU(S.com[i],c[2])]:null).filter(Boolean);if(com.length)fields(com,4);
-  S.emb.forEach((vals,b)=>{const ps=t.champs.map((c,i)=>(c[3]||i===0||i===t.blocNum)?null:[lab(c[0]),withU(vals[i],c[2])]).filter(Boolean);
+  S.emb.forEach((vals,b)=>{const ps=t.champs.map((c,i)=>(c[3]||i===0||i===t.blocNum||(c[0]===LOT_EMB&&!String(vals[i]||'').trim()))?null:[lab(c[0]),withU(vals[i],c[2])]).filter(Boolean);
     pageCheck(Math.ceil(ps.length/4)*15+12);const y0=y;
     doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(...NAVY);doc.text(`${t.bloc||'Emballage'} ${b+1}`+((vals[0]||(t.blocNum&&vals[t.blocNum]))?' – '+[vals[0],t.blocNum&&vals[t.blocNum]?'n° '+vals[t.blocNum]:''].filter(Boolean).join(' '):''),IX+3,y+5.2);y+=8;
     fields(ps,4,IX+3,IW-6);y+=0.5;doc.setDrawColor(...LINE);doc.roundedRect(IX,y0,IW,y-y0,1.6,1.6,'S');y+=3});
@@ -1182,7 +1190,7 @@ function valReport(){const t=TYPES[type],S=MES[type],miss=[],warn=[];
   if(nr.length)warn.push(`${nr.length} point(s) de contrôle non renseigné(s) : ${nr.slice(0,6).join(', ')}${nr.length>6?'…':''}`);
   if(!sel.size)warn.push('Aucun appareil de mesure sélectionné');
   const exp=EQ.filter(e=>sel.has(e.id)&&status(e).k==='bad');if(exp.length)warn.push('Appareil utilisé avec certificat expiré : '+exp.map(e=>e.n).join(', '));
-  if(!choices.mesNA&&!S.emb.some(r=>r.some((v,i)=>i>0&&v&&String(v).trim())))warn.push('Aucun relevé de mesure saisi');
+  if(!choices.mesNA&&!S.emb.some(r=>r.some((v,i)=>i>0&&t.champs[i]&&t.champs[i][0]!==LOT_EMB&&v&&String(v).trim())))warn.push('Aucun relevé de mesure saisi');
   if(!pads[0].used)warn.push('Signature du technicien absente');
   if(!pads[1].used&&!$('cliNA').checked)warn.push('Signature du client absente');
   const auto=[...document.querySelectorAll('.auto')];
@@ -1218,7 +1226,7 @@ async function genPdf(){
   finally{b.disabled=false;b.textContent='Générer le PDF'}}
 
 /* Lecture des notes manuscrites (Claude, version en ligne uniquement) */
-let AUTO=new Set(),OCR_DOUTES=[],OCR_FILES=[],ocrSample=null,ocrCtl=null;
+let AUTO=new Set(),OCR_DOUTES=[],OCR_FILES=[],ocrSample=null,ocrCtl=null,OCRP=[];
 function markAuto(){document.querySelectorAll('.auto').forEach(e=>e.classList.remove('auto'));
   AUTO.forEach(k=>{if(k.startsWith('k:')){const c=document.querySelector(`.chip[data-k="${CSS.escape(k.slice(2))}"]`);c&&c.closest('.row').classList.add('auto')}
     else{const e=$(k);e&&e.classList.add('auto')}})}
@@ -1227,33 +1235,37 @@ document.addEventListener('change',ev=>{if(ev.target.id&&AUTO.delete(ev.target.i
 document.addEventListener('click',ev=>{const c=ev.target.closest('.chip');if(c&&AUTO.delete('k:'+c.dataset.k)){const r=c.closest('.row');r&&r.classList.remove('auto')}});
 (async()=>{try{ocrSample=window.claude?.use?await window.claude.use('sample'):null;
   if(!ocrSample)return;const lim=await ocrSample.limits().catch(()=>null);if(!lim||!lim.images)return;
-  $('ocrIn').accept=lim.images.mediaTypes.join(',');$('ocrIn').dataset.max=lim.images.maxCount;$('ocrOff').hidden=true;$('ocrOn').hidden=false}catch(e){}})();
+  $('ocrIn').dataset.max=Math.min(5,lim.images.maxCount||5)}catch(e){}})();
 $('ocrIn').addEventListener('change',ev=>{const max=+ev.target.dataset.max||5;OCR_FILES=[...ev.target.files].slice(0,max);ev.target.value='';
   $('ocrThumbs').innerHTML='';OCR_FILES.forEach(f=>{const i=document.createElement('img');i.src=URL.createObjectURL(f);i.alt='Notes';$('ocrThumbs').appendChild(i)});
-  $('ocrGo').disabled=!OCR_FILES.length;$('ocrMsg').textContent=OCR_FILES.length?`${OCR_FILES.length} page(s) prête(s).`:''});
-function ocrPrompt(){const T=Object.entries(TYPES).map(([k,t])=>({code:k,nom:t.nom,
+  $('ocrGo').disabled=$('ocrQAdd').disabled=!OCR_FILES.length;$('ocrMsg').textContent=OCR_FILES.length?`${OCR_FILES.length} page(s) prête(s).`:''});
+function ocrPrompt(tt){tt=tt||type;const T=Object.entries(TYPES).filter(([k])=>k!=='bac'&&(k!=='autre'||tt==='autre')).map(([k,t])=>({code:k,nom:t.nom,
     points_de_controle:t.sections.map(([n,set,items])=>({section:n,valeurs_possibles:SETS[set].map(s=>s[0]),items})),
     releves_par_emballage:t.champs.filter(c=>!c[3]).map(c=>c[0]),releves_communs:t.champs.filter(c=>c[3]).map(c=>c[0])}));
   return `Tu lis les notes manuscrites d'un technicien de maintenance (photos jointes) prises pendant l'intervention sur une thermosoudeuse médicale (fabricant souvent HAWO), et tu remplis un rapport d'intervention.
 Règles :
 - Ne recopie que ce qui est écrit dans les notes. N'invente rien. Si une information est absente, mets null (ou omets la clé).
+- Le client est choisi par le technicien : ne lis pas le nom du client, ni son adresse, ni sa ville.
+- Les notes sont souvent écrites sur un échantillon d'emballage (sachet) : le type d'emballage imprimé (ULTRA, BOP, STERIKING…) peut servir pour « Type d'emballage ».
+- Abréviations : T amb = T° ambiante ; TS ou Tso = température de soudure (consigne -> mesurée, ex. « 145 -> 146,6 ») ; ts / tc = temps de soudure / refroidissement ; F = force / pression (N) ; cptr ou cpt = compteur ; vXXX = version software ; AAAA-MM près du n° de série = date de fabrication ; initiales en bas = technicien.
+- Recopie mot pour mot les annotations libres (ex. « Attention produit ») dans "remarques".
 - Si un mot ou un chiffre est difficile à lire, donne ta meilleure lecture et ajoute une phrase courte dans "doutes" (ex. "N° de série : 438780 ou 438786 ?").
 - Abréviations courantes : RAS/OK/✓ = Contrôlé ou Oui ; "chgt", "rempl.", "neuf" = Remplacé ; "NC" = Non conforme ; "C" = Conforme.
-- Choisis le type de machine : "defil" (thermosoudeuse à défilement, ex. HM3010DCV : courroies, galet, vitesse en m/min) ou "impul" (thermosoudeuse impulsion, ex. HM660ASV : mâchoires, ruban de chauffe, ts/tc) ou "sach" (thermosoudeuse de fabrication sachets, ex. HM8000ASV : rouleaux d'avancement, couteau, longueur de coupe) ou "bac" (bac / laveur à ultrasons MEDISAFE SI PCF : carte PCF, test en eau, cartes XP, cavitation).
+- Choisis le type de machine : "defil" (thermosoudeuse à défilement, ex. HM3010DCV : courroies, galet, vitesse en m/min) ou "impul" (thermosoudeuse impulsion, ex. HM660ASV : mâchoires, ruban de chauffe, ts/tc) ou "sach" (thermosoudeuse de fabrication sachets, ex. HM8000ASV : rouleaux d'avancement, couteau, longueur de coupe)${tt==='autre'?' ou "autre" (type choisi par le technicien)':''}. Type sélectionné dans le formulaire : "${tt}".
 - Pour points_de_controle et releves, utilise EXACTEMENT les libellés et valeurs fournis ci-dessous. Valeurs numériques sans unité, point décimal.
 - Dates au format AAAA-MM-JJ (date d'intervention) et AAAA-MM (prochaine révision).
 Définition des types :
 ${JSON.stringify(T)}
 Réponds avec uniquement ce JSON :
-{"type":"defil|impul|sach|bac","ri":null,"date":null,"client":null,"contact":null,"adresse":null,"cp_ville":null,"fabricant":null,"modele":null,"numero_serie":null,"version_software":null,"date_fabrication":null,"compteur":null,"defaut_signale":"PRÉVENTIF|CURATIF|AUTRE|null","defaut_constate":null,
+{"type":"defil|impul|sach","ri":null,"date":null,"fabricant":null,"modele":null,"numero_serie":null,"version_software":null,"date_fabrication":null,"compteur":null,"defaut_signale":"PRÉVENTIF|CURATIF|AUTRE|null","defaut_constate":null,
 "points_de_controle":{"<libellé exact>":"<valeur possible exacte>"},"sealcheck_non_realisable":false,
 "emballages":[{"<libellé de relevé par emballage>":"valeur"}],"releves_communs":{"<libellé>":"valeur"},
 "remarques":null,"conformite":"Conforme|Non conforme|null","prochaine_revision":null,"technicien":null,"doutes":["..."]}`}
 function applyOcr(d){AUTO.clear();const setF=(id,val)=>{if(val==null||String(val).trim()==='')return;const e=$(id);if(!e)return;
     if(e.tagName==='SELECT'){const nz=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().trim(),o=[...e.options].find(o=>nz(o.text)===nz(val));if(!o)return;e.value=o.value}else e.value=String(val);AUTO.add(id)};
-  if(d.type&&TYPES[d.type])type=d.type;const t=TYPES[type];
+  if(d.type&&TYPES[d.type]&&d.type!=='bac')type=d.type;const t=TYPES[type];
   if(d.ri&&!isProv())setF('ri',d.ri);setF('date',/^\d{4}-\d{2}-\d{2}$/.test(d.date||'')?d.date:null);
-  [['client','client'],['contact','contact'],['adresse','adresse'],['cpville','cp_ville'],['fab','fabricant'],['modele','modele'],['sn','numero_serie'],['soft','version_software'],['dfab','date_fabrication'],['compteur','compteur'],['defSig','defaut_signale'],['defCons','defaut_constate'],['rem','remarques'],['techNom','technicien']].forEach(([id,k])=>setF(id,d[k]));
+  [['fab','fabricant'],['modele','modele'],['sn','numero_serie'],['soft','version_software'],['dfab','date_fabrication'],['compteur','compteur'],['defSig','defaut_signale'],['defCons','defaut_constate'],['rem','remarques'],['techNom','technicien']].forEach(([id,k])=>setF(id,d[k]));
   setF('prochaine',/^\d{4}-\d{2}$/.test(d.prochaine_revision||'')?d.prochaine_revision:null);
   const pc=d.points_de_controle||{};t.sections.forEach(([,set,items])=>items.forEach(i=>{const v=pc[i];if(v&&SETS[set].some(s=>s[0]===v)){choices[type+'|'+i]=v;AUTO.add('k:'+type+'|'+i)}}));
   if(d.sealcheck_non_realisable===true)choices.sealNA=true;
@@ -1262,16 +1274,42 @@ function applyOcr(d){AUTO.clear();const setF=(id,val)=>{if(val==null||String(val
   if(em.length){S.emb=em.map((row,b)=>t.champs.map((c,i)=>{if(c[3])return null;const v=row[c[0]];if(v!=null&&String(v).trim()!==''){AUTO.add(`m_${type}_${b}_${i}`);return String(v)}return i===0?'':(c[1]||'')}))}
   const rc=d.releves_communs||{};t.champs.forEach((c,i)=>{if(c[3]&&rc[c[0]]!=null&&String(rc[c[0]]).trim()!==''){S.com[i]=String(rc[c[0]]);AUTO.add(`mc_${type}_${i}`)}});
   OCR_DOUTES=Array.isArray(d.doutes)?d.doutes.map(String).slice(0,12):[];
-  document.querySelector('[data-key="conforme"]').innerHTML=chipsHTML('conforme','ok');renderType();syncRi();markAuto()}
-$('ocrGo').onclick=async()=>{if(!ocrSample||!OCR_FILES.length)return;ocrCtl=new AbortController();
-  $('ocrGo').disabled=true;$('ocrStop').hidden=false;$('ocrMsg').textContent='Lecture des notes en cours… (jusqu\'à une minute)';
-  try{const d=await ocrSample.json(ocrPrompt(),{images:OCR_FILES,signal:ocrCtl.signal,modelTier:'default'});
-    if(!d||typeof d!=='object')throw{code:'invalid_json'};applyOcr(d);
+  document.querySelector('[data-key="conforme"]').innerHTML=chipsHTML('conforme','ok');renderType();syncRi();markAuto();
+  if($('defSig').value==='PRÉVENTIF')$('defSig').dispatchEvent(new Event('change',{bubbles:true}))}
+/* Lecture des notes : Claude (version Claude du rapport) ou la GMAO (lecture Mistral avec la session GMAO du technicien).
+   Sans internet ou sans session : photos gardées avec le rapport (OCRP) et lues automatiquement plus tard. */
+const OCR_API='https://weld-loaner-ledger.lovable.app/api/public/notes-manuscrites';
+const ocrMsgErr={cancelled:'Lecture arrêtée.',not_granted:'Accès à Claude refusé pour ce rapport.',rate_limited:'Limite d\'utilisation atteinte, réessayez plus tard.',image_rejected:'Une photo n\'est pas lisible (format ou taille).',invalid_json:'Les notes n\'ont pas pu être interprétées. Réessayez avec une photo plus nette.',refused:'Les notes n\'ont pas pu être lues.'};
+const dataUrlFile=(u,i)=>{const [h,b]=u.split(','),bin=atob(b),o=new Uint8Array(bin.length);for(let k=0;k<bin.length;k++)o[k]=bin.charCodeAt(k);return new File([o],'notes'+(i+1)+'.jpg',{type:(/data:([^;]+)/.exec(h)||[])[1]||'image/jpeg'})};
+function ocrPaint(){const n=OCRP.length;if(!n)return;$('ocrMsg').textContent=`${n} photo(s) de notes en attente : lecture automatique dès que la connexion${window.__gmaoApi&&!window.__gmaoApi.connected()?' à la GMAO':''} sera disponible.`}
+let ocrBusy=false;
+/* Lit les photos (Claude ou GMAO) et renvoie les données lues, sans rien remplir ; null si pas de session GMAO. */
+async function lireNotes(images,tt,signal){let d;
+  if(ocrSample){d=await ocrSample.json(ocrPrompt(tt),{images:images.map(dataUrlFile),signal,modelTier:'default'})}
+  else{const A=window.__gmaoApi,t=A&&await A.token().catch(()=>null);if(!t)return null;
+    const r=await fetch(OCR_API,{method:'POST',signal,headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify({consigne:ocrPrompt(tt),images})});
+    const j=await r.json().catch(()=>({}));if(!r.ok)throw{code:'gmao',message:j.error||('Lecture refusée ('+r.status+')')};d=j.notes}
+  if(!d||typeof d!=='object')throw{code:'invalid_json'};return d}
+async function ocrLire(images,auto){if(ocrBusy)return false;ocrBusy=true;ocrCtl=new AbortController();
+  $('ocrGo').disabled=true;$('ocrStop').hidden=false;$('ocrMsg').textContent=(auto?'Connexion retrouvée : ':'')+'lecture des notes en cours… (jusqu\'à une minute)';
+  try{const d=await lireNotes(images,type,ocrCtl.signal);
+    if(!d){OCRP=images;scheduleDraft();$('ocrMsg').textContent='Connectez-vous à la GMAO (encadré « Envoi à la GMAO » dans « Rapports enregistrés ») : les notes seront lues ensuite automatiquement.';return false}
+    applyOcr(d);OCRP=[];scheduleDraft();
     $('ocrMsg').textContent=`${AUTO.size} champ(s) rempli(s), surlignés en orange.`+(OCR_DOUTES.length?` ${OCR_DOUTES.length} passage(s) douteux signalé(s) à la validation.`:'')+' Vérifiez-les avant de générer le PDF.';
-    toast('Rapport pré-rempli – à vérifier')}
-  catch(e){const m={cancelled:'Lecture arrêtée.',not_granted:'Accès à Claude refusé pour ce rapport.',rate_limited:'Limite d\'utilisation atteinte, réessayez plus tard.',image_rejected:'Une photo n\'est pas lisible (format ou taille).',invalid_json:'Les notes n\'ont pas pu être interprétées. Réessayez avec une photo plus nette.',refused:'Les notes n\'ont pas pu être lues.'}[e&&e.code]||'La lecture a échoué. Vérifiez la connexion et réessayez.';
-    $('ocrMsg').textContent=m;if(e&&['not_granted','sampling_disabled','images_unavailable'].includes(e.code)){$('ocrOn').hidden=true;$('ocrOff').hidden=false}}
-  finally{$('ocrGo').disabled=!OCR_FILES.length;$('ocrStop').hidden=true;ocrCtl=null}};
+    toast('Rapport pré-rempli depuis les notes – à vérifier');return true}
+  catch(e){if(e&&e.code==='cancelled'||(e&&e.name==='AbortError')){$('ocrMsg').textContent='Lecture arrêtée.';return false}
+    if(!navigator.onLine||(e instanceof TypeError)){OCRP=images;scheduleDraft();ocrPaint();return false}
+    $('ocrMsg').textContent=(e&&e.code==='gmao'?e.message:ocrMsgErr[e&&e.code])||'La lecture a échoué. Vérifiez la connexion et réessayez.';return false}
+  finally{ocrBusy=false;$('ocrGo').disabled=!OCR_FILES.length;$('ocrStop').hidden=true;ocrCtl=null}}
+$('ocrGo').onclick=async()=>{if(!OCR_FILES.length)return;
+  const images=[];for(const f of OCR_FILES){try{images.push((await toJpeg(f,2000)).src)}catch(e){toast('Photo illisible : '+f.name)}}
+  if(!images.length)return;
+  if(!navigator.onLine){OCRP=images;scheduleDraft();ocrPaint();toast('Pas d\'internet : notes gardées, lecture au retour de la connexion');return}
+  if(await ocrLire(images,false)){OCR_FILES=[];$('ocrThumbs').innerHTML=''}};
+function ocrReprise(){if(OCRP.length&&navigator.onLine&&!ocrBusy)ocrLire(OCRP,true)}
+addEventListener('online',()=>setTimeout(ocrReprise,1500));
+setInterval(ocrReprise,60000);
+setTimeout(()=>{ocrPaint();ocrReprise()},3000);
 $('ocrStop').onclick=()=>ocrCtl&&ocrCtl.abort();
 
 $('date').value=new Date().toISOString().slice(0,10);
@@ -1279,7 +1317,7 @@ renderType();renderEq();renderMedia();applyCfg();
 
 /* Administration */
 $('admOpen').onclick=()=>{$('admPanel').hidden=false;$('admPanel').scrollIntoView({behavior:'smooth'});$('admCode').focus()};
-function lockAdm(){$('ocrSec').hidden=true;$('admEdit').hidden=true;$('admLock').hidden=false;$('admCode').value='';$('admPanel').hidden=true;$('cNew1').value=$('cNew2').value=''}
+function lockAdm(){$('admEdit').hidden=true;$('admLock').hidden=false;$('admCode').value='';$('admPanel').hidden=true;$('cNew1').value=$('cNew2').value=''}
 $('admUnlock').onclick=()=>{const now=Date.now();if(now<admUntil){$('admMsg').textContent=`Trop d'essais. Réessayez dans ${Math.ceil((admUntil-now)/1000)} s.`;return}
   if(hashCode($('admCode').value.trim())===CFG.hash){admTries=0;$('admMsg').textContent='';$('admLock').hidden=true;$('admEdit').hidden=false;$('ocrSec').hidden=false;
     Object.entries(CF).forEach(([id,k])=>$(id).value=CFG[k]||'');if(!$('cDocPos').value)$('cDocPos').value='pied';$('cLogoPos').value=CFG.logoPos||'gauche';$('cLogoW').value=CFG.logoW||35;$('cLogoWv').textContent=(CFG.logoW||35)+' mm'}
@@ -1424,7 +1462,7 @@ async function idbDo(mode,fn,store){store=store||'d';const db=await idb();return
 function draftFields(){return [...document.querySelectorAll('main input[id],main select[id],main textarea[id]')].filter(e=>e.type!=='file'&&
   !e.closest('#admPanel,#eqDetails,#ocrSec,#histSec')&&!/^(m_|mc_|cap_|allok_|ech_|oth_)/.test(e.id)&&!['intNew','admCode','serieIn','modeleSel','garQ'].includes(e.id))}
 function draftData(){const f={};draftFields().forEach(e=>f[e.id]=e.type==='checkbox'?e.checked:e.value);
-  return{v:1,savedAt:Date.now(),type,choices,sel:[...sel],MES,PHOTOS,DOCS,IPARTS,nextManual,riSaved,auto:[...AUTO],doutes:OCR_DOUTES,
+  return{v:1,savedAt:Date.now(),type,choices,sel:[...sel],MES,PHOTOS,DOCS,IPARTS,nextManual,riSaved,auto:[...AUTO],doutes:OCR_DOUTES,OCRP,
     sigs:pads.map((p,i)=>p.used?(sigCache[i]||(sigCache[i]=p.c.toDataURL('image/png'))):null),OTHERS,f}}
 document.addEventListener('pointerup',ev=>{const c=ev.target.closest&&ev.target.closest('canvas');if(c)sigCache[c.id==='sig1'?1:0]=null},true);
 document.addEventListener('pointerdown',ev=>{if(ev.target.closest&&ev.target.closest('canvas'))sigCache=[sigCache[0],sigCache[1]].map((s,i)=>ev.target.id==='sig'+i?null:s)},true);
@@ -1438,12 +1476,12 @@ async function saveDraft(){if(!draftReady)return;clearTimeout(draftTimer);draftT
     catch(e2){$('draftSt').textContent='Enregistrement automatique indisponible'}}}
 /* Copie immédiate à chaque saisie (sans photos ni documents) : rien n'est perdu même si l'appareil coupe l'appli d'un coup */
 let sigCache=[null,null];
-function saveLight(d){try{d=d||draftData();localStorage.setItem('ssti_brouillon',JSON.stringify({...d,PHOTOS:[],DOCS:[],light:true}))}catch(e){}}
+function saveLight(d){try{d=d||draftData();localStorage.setItem('ssti_brouillon',JSON.stringify({...d,PHOTOS:[],DOCS:[],OCRP:[],light:true}))}catch(e){}}
 function scheduleDraft(){if(!draftReady)return;saveLight();clearTimeout(draftTimer);draftTimer=setTimeout(saveDraft,700)}
 async function clearDraft(){try{await idbDo('readwrite',st=>st.delete(DRAFT_KEY))}catch(e){}try{localStorage.removeItem('ssti_brouillon')}catch(e){}$('draftSt').textContent=''}
 async function readDraft(){let a=null,b=null;try{a=await idbDo('readonly',st=>st.get(DRAFT_KEY))}catch(e){}
   try{b=JSON.parse(localStorage.getItem('ssti_brouillon'))}catch(e){}
-  if(b&&(!a||b.savedAt>a.savedAt))return{...b,PHOTOS:(a&&a.PHOTOS)||[],DOCS:(a&&a.DOCS)||[]};return a||b}
+  if(b&&(!a||b.savedAt>a.savedAt))return{...b,PHOTOS:(a&&a.PHOTOS)||[],DOCS:(a&&a.DOCS)||[],OCRP:(a&&a.OCRP)||[]};return a||b}
 ['input','change','click','pointerup'].forEach(t=>document.addEventListener(t,scheduleDraft));
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveDraft()});
 addEventListener('pagehide',saveDraft);
@@ -1454,7 +1492,7 @@ function applyDraft(d){
   if(d.MES)Object.keys(TYPES).forEach(t=>{if(d.MES[t]&&Array.isArray(d.MES[t].emb)&&d.MES[t].emb.length)MES[t]=d.MES[t]});
   if(d.OTHERS)Object.keys(TYPES).forEach(t=>{if(d.OTHERS[t])OTHERS[t]=d.OTHERS[t]});
   PHOTOS=d.PHOTOS||[];DOCS=d.DOCS||[];IPARTS=d.IPARTS||[];nextManual=!!d.nextManual;riSaved=d.riSaved||'';
-  AUTO=new Set(d.auto||[]);OCR_DOUTES=d.doutes||[];
+  AUTO=new Set(d.auto||[]);OCR_DOUTES=d.doutes||[];OCRP=Array.isArray(d.OCRP)?d.OCRP:[];
   Object.entries(d.f||{}).forEach(([id,v])=>{const e=$(id);if(!e)return;if(e.type==='checkbox')e.checked=!!v;else e.value=v});
   renderType();renderEq();renderMedia();renderParts();sugg();
   document.querySelector('[data-key="conforme"]').innerHTML=chipsHTML('conforme','ok');syncRi();renderPrev();
@@ -1517,7 +1555,7 @@ function renderEdit(){const el=$('editNotice');if(!CUR){el.hidden=true;el.innerH
   el.innerHTML=`<div class="notice warn"><b>Modification du rapport ${esc((r&&r.ri)||riVal()||'')}</b><span>Généré le ${fmtStamp(CUR.firstAt)}. Corrigez ce qui doit l'être puis « Générer le PDF » : la version corrigée remplacera l'ancienne dans les rapports enregistrés, et le PDF portera la mention « Version modifiée ».</span></div>`;renderHist()}
 async function saveHist(){if(!VALID)return;const now=Date.now(),d=draftData(),id=(CUR&&CUR.id)||('r'+now.toString(36)),old=HIST.find(x=>x.id===id);
   const rec={id,ri:riVal(),client:$('client').value.trim(),ville:$('cpville').value.trim(),modele:$('modele').value.trim(),sn:$('sn').value.trim(),typeNom:(typeof kind!=='undefined'&&kind==='pret'?'Soudeuse de prêt – ':'')+TYPES[type].nom,dateInt:$('date').value,
-    firstAt:old?old.firstAt:now,updatedAt:now,versions:(old?old.versions:0)+1,validBy:VALID.nom,data:{...d,cur:null}};
+    firstAt:old?old.firstAt:now,updatedAt:now,versions:(old?old.versions:0)+1,validBy:VALID.nom,data:{...d,cur:null,OCRP:[]}};
   try{await idbDo('readwrite',st=>st.put(rec,id),'h');CUR={id,firstAt:rec.firstAt};await loadHist();
     const extra=HIST.slice(100);for(const x of extra)await idbDo('readwrite',st=>st.delete(x.id),'h');if(extra.length)await loadHist();
     renderEdit();scheduleDraft();$('draftSt').textContent='Rapport enregistré – modifiable dans « Rapports enregistrés »'}
@@ -1642,8 +1680,8 @@ function readAE(){const secs=[...document.querySelectorAll('#ae_secs [data-aesec
   const ch=[["Type d'emballage",'','']].concat($('ae_m').value.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const[a,u]=l.split(/\s*;\s*/);const un=(u||'').trim();
     return[un?`${a.trim()} (${un})`:a.trim(),'',un]}));
   return{sections:secs,champs:ch}}
-function setAutre(st){const old=AUTRE.champs.map(c=>c[0]);AUTRE={sections:st.sections.map(s=>[s[0],s[1]==='yn'?'yn':'chk',[...s[2]]]),champs:st.champs.map(c=>[c[0],c[1]||'',c[2]||''])};
-  const S=MES.autre||{emb:[newEmb('autre')]};MES.autre={emb:S.emb.map(r=>AUTRE.champs.map((c,i)=>{if(i===0)return r[0]??'';const j=old.indexOf(c[0]);return j>0?(r[j]??''):''})),com:AUTRE.champs.map(()=>null)};
+function setAutre(st){const old=TYPES.autre.champs.map(c=>c[0]);AUTRE={sections:st.sections.map(s=>[s[0],s[1]==='yn'?'yn':'chk',[...s[2]]]),champs:st.champs.map(c=>[c[0],c[1]||'',c[2]||''])};
+  const S=MES.autre||{emb:[newEmb('autre')]};MES.autre={emb:S.emb.map(r=>TYPES.autre.champs.map((c,i)=>{if(i===0)return r[0]??'';const j=old.indexOf(c[0]);return j>0?(r[j]??''):''})),com:TYPES.autre.champs.map(()=>null)};
   OTHERS.autre={};applyKept('autre')}
 {const rt=renderType;renderType=function(){rt.apply(this,arguments);if(type==='autre')$('dyn').insertAdjacentHTML('afterbegin',aeHTML())}}
 $('dyn').addEventListener('toggle',ev=>{if(ev.target.id==='ae_det')AE_OPEN=ev.target.open},true);
@@ -2371,6 +2409,77 @@ document.addEventListener('click',e=>{if(e.target.closest('#typeSel [data-type],
 {const nr=window.newReport;window.newReport=function(){nr.apply(this,arguments);auto='';setTimeout(calc,50)}}
 {const ad=applyDraft;applyDraft=function(d){ad(d);auto='';setTimeout(calc,50)}}
 setTimeout(calc,800);
+})();
+</script>
+<script>
+/* ===== Notes manuscrites : plusieurs machines chez le même client =====
+   Une série de photos par machine, « + Mettre en file ». Les notes sont lues automatiquement dès qu'il y a internet
+   (et une session GMAO, ou la version Claude). Chaque machine lue s'ouvre dans un rapport pré-rempli (client choisi par
+   le technicien + données lues, surlignées en orange) : le technicien vérifie, modifie, valide. La machine quitte la file
+   quand son rapport est validé. File gardée sur l'appareil (IndexedDB), hors connexion comprise. */
+(()=>{
+const KEY='ocrQ';let Q=[],CURQ=null,busy=false;
+const sauver=()=>idbDo('readwrite',st=>st.put(Q,KEY)).catch(()=>toast('File des notes non enregistrée (mémoire de l\'appareil pleine ?)'));
+const resume=n=>[n&&n.modele,n&&n.numero_serie?'sn° '+n.numero_serie:''].filter(Boolean).join(' ')||'machine non identifiée';
+function paint(){const el=$('ocrQ');if(!Q.length){el.innerHTML='';return}
+  const lus=Q.filter(x=>x.st==='lu').length;
+  el.innerHTML=`<div class="subh">Machines en file (${Q.length})${lus?` – ${lus} prête${lus>1?'s':''} à vérifier`:''}</div>`+Q.map((x,i)=>{
+    const st={attente:'<span class="pill na">En attente de connexion</span>',lecture:'<span class="pill warn">Lecture…</span>',lu:'<span class="pill ok">Lue – à vérifier</span>',erreur:'<span class="pill bad">Lecture impossible</span>'}[x.st]||'';
+    return `<div class="hist-item${CURQ===x.id?' cur':''}"><div class="hi-t"><b>Machine ${i+1}</b><span>${esc(x.client||'')}</span>${st}</div>
+      <div class="meta">${x.st==='lu'?esc(resume(x.notes))+(x.notes&&x.notes.defaut_signale?' · '+esc(String(x.notes.defaut_signale).toLowerCase()):''):x.st==='erreur'?esc(x.err||''):`${x.images.length} photo(s)`} · ${esc((t=>TYPES[t]?TYPES[t].nom:'')(x.st==='lu'&&x.notes&&TYPES[x.notes.type]?x.notes.type:x.type))} · ajoutée le ${esc(fmtStamp(x.at))}</div>
+      <div class="ocr-thumbs">${x.images.slice(0,3).map(u=>`<img src="${u}" alt="Notes machine ${i+1}">`).join('')}</div>
+      <div class="drop">${x.st==='lu'?(CURQ===x.id?'<span class="pill ok">Ouverte dans le formulaire</span>':`<button type="button" class="btn btn-main-in" data-qopen="${x.id}">Ouvrir et vérifier</button>`):''}
+        ${x.st==='erreur'?`<button type="button" class="btn btn-line" data-qretry="${x.id}">Relire</button>`:''}
+        <button type="button" class="btn btn-line" data-qdel="${x.id}">Retirer</button></div></div>`}).join('')}
+async function traiter(){if(busy||!navigator.onLine)return;const a=Q.filter(x=>x.st==='attente');if(!a.length)return;busy=true;let n=0;
+  try{for(const x of a){x.st='lecture';paint();
+      try{const d=await lireNotes(x.images,x.type);if(!d){x.st='attente';$('ocrMsg').textContent='Connectez-vous à la GMAO (encadré « Envoi à la GMAO ») : les machines en file seront lues ensuite.';break}
+        x.notes=d;x.st='lu';n++}
+      catch(e){if(!navigator.onLine||e instanceof TypeError){x.st='attente';break}x.st='erreur';x.err=(e&&e.message)||'Notes illisibles : reprenez une photo plus nette.'}
+      await sauver();paint()}}
+  finally{busy=false;paint();if(n)toast(`${n} machine${n>1?'s':''} lue${n>1?'s':''} : à vérifier dans « Remplir depuis mes notes manuscrites »`)}}
+$('ocrQAdd').onclick=async()=>{if(!OCR_FILES.length)return;
+  if(!$('client').value.trim()){toast('Choisissez d\'abord le client');$('client').focus();return}
+  const images=[];for(const f of OCR_FILES){try{images.push((await toJpeg(f,2000)).src)}catch(e){toast('Photo illisible : '+f.name)}}
+  if(!images.length)return;
+  const v=id=>$(id).value.trim();
+  Q.push({id:'q'+Date.now().toString(36),at:Date.now(),st:'attente',images,type,client:v('client'),contact:v('contact'),adresse:v('adresse'),cpville:v('cpville'),date:v('date')});
+  await sauver();OCR_FILES=[];$('ocrThumbs').innerHTML='';$('ocrGo').disabled=$('ocrQAdd').disabled=true;
+  $('ocrMsg').textContent=navigator.onLine?'Machine ajoutée à la file : lecture en cours.':'Machine ajoutée à la file : lecture automatique dès le retour d\'internet. Photographiez la machine suivante.';
+  paint();traiter()};
+$('ocrQ').addEventListener('click',async ev=>{const b=ev.target.closest('[data-qopen],[data-qretry],[data-qdel]');if(!b)return;
+  const id=b.dataset.qopen||b.dataset.qretry||b.dataset.qdel,x=Q.find(y=>y.id===id);if(!x)return;
+  if(b.dataset.qdel){if(!b.dataset.armed){b.dataset.armed=1;b.textContent='Confirmer le retrait';setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.textContent='Retirer'}},4000);return}
+    Q=Q.filter(y=>y.id!==id);if(CURQ===id)CURQ=null;await sauver();paint();toast('Machine retirée de la file');return}
+  if(b.dataset.qretry){x.st='attente';x.err='';await sauver();paint();traiter();return}
+  /* Ouvrir : le rapport en cours est mis de côté (récupérable), un rapport neuf reçoit le client et les données lues */
+  const busyR=draftHasContent(draftData())&&CURQ!==id;
+  if(busyR&&!b.dataset.armed){b.dataset.armed=1;b.textContent='Confirmer : le rapport en cours est mis de côté';setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.textContent='Ouvrir et vérifier'}},5000);return}
+  window.newReport();
+  if(x.type&&TYPES[x.type]&&x.type!==type){const t=document.querySelector(`#typeSel [data-type="${x.type}"]`);t&&t.click()}
+  ['client','contact','adresse','cpville'].forEach(k=>{if(x[k])$(k).value=x[k]});if(x.date){$('date').value=x.date;$('date').dispatchEvent(new Event('change',{bubbles:true}))}
+  applyOcr(x.notes);CURQ=id;scheduleDraft();paint();
+  $('ocrMsg').textContent=`Machine ${Q.indexOf(x)+1} ouverte : ${AUTO.size} champ(s) rempli(s), surlignés en orange. Vérifiez, modifiez si besoin, puis validez le rapport.`;
+  window.scrollTo({top:0,behavior:'smooth'});toast('Rapport pré-rempli – vérifiez puis validez')});
+/* La machine quitte la file quand son rapport est validé */
+{const sh=saveHist;saveHist=async function(){const r=await sh.apply(this,arguments);
+  if(CURQ&&VALID){Q=Q.filter(y=>y.id!==CURQ);CURQ=null;await sauver();paint();
+    const r2=Q.filter(y=>y.st==='lu').length;if(r2)toast(`Rapport validé. ${r2} autre${r2>1?'s':''} machine${r2>1?'s':''} à vérifier dans la file.`)}return r}}
+{const dd=draftData;draftData=function(){return{...dd(),curq:CURQ}}}
+{const ad=applyDraft;applyDraft=function(d){ad(d);CURQ=d&&d.curq||null;paint();ocrPaint();setTimeout(ocrReprise,2000)}}
+{const nr=window.newReport;window.newReport=function(){nr.apply(this,arguments);CURQ=null;paint()}}
+addEventListener('online',()=>setTimeout(traiter,1500));setInterval(traiter,60000);
+idbDo('readonly',st=>st.get(KEY)).then(v=>{if(Array.isArray(v))Q=v.map(x=>x.st==='lecture'?{...x,st:'attente'}:x);paint();setTimeout(traiter,2500)}).catch(()=>{});
+})();
+</script>
+<script>
+/* ===== N° de lot d'emballage : la validation propose de l'ajouter s'il est vide ===== */
+(()=>{const li=()=>TYPES[type].champs.findIndex(c=>c[0]===LOT_EMB);
+{const vr=valReport;valReport=function(){vr.apply(this,arguments);if((typeof kind!=='undefined'&&kind==='pret')||choices.mesNA)return;const i=li();if(i<0)return;
+  const S=MES[type],miss=S.emb.map((r,b)=>b).filter(b=>!String(S.emb[b][i]||'').trim());if(!miss.length)return;
+  $('valBody').insertAdjacentHTML('afterbegin',`<div class="notice warn"><b>N° de lot d'emballage</b><span>Voulez-vous ajouter le n° de lot ? Laissé vide, il n'apparaît pas dans le PDF.</span>${miss.map(b=>`<div class="f"><label for="lotQ_${b}">Emballage ${b+1}${S.emb[b][0]?' – '+esc(S.emb[b][0]):''}</label><input id="lotQ_${b}" class="mono" data-lotb="${b}" placeholder="N° de lot (facultatif)" autocomplete="off"></div>`).join('')}</div>`)}}
+document.addEventListener('input',ev=>{const b=ev.target.dataset&&ev.target.dataset.lotb;if(b==null)return;const i=li();if(i<0||!MES[type].emb[+b])return;
+  MES[type].emb[+b][i]=ev.target.value;const f=$(`m_${type}_${b}_${i}`);if(f)f.value=ev.target.value;scheduleDraft()});
 })();
 </script>
 <script>
