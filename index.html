@@ -1982,11 +1982,15 @@ window.__gmaoApi={url:G.url,key:G.key,token,connected:()=>!!S||IN_FRAME,logout,i
 /* ===== Clients de la GMAO dans « Client » : liste déroulante avec recherche et reconnaissance automatique =====
    La liste vient de la table clients de la GMAO (lecture avec la session GMAO), est gardée sur l'appareil
    pour marcher sans réseau, et se met à jour toutes les 10 minutes quand c'est possible. */
+/* Noms de clients : abréviations ramenées à une seule écriture pour comparer (« SAINT » = « ST », « SAINTE » = « STE »,
+   « CENTRE HOSPITALIER » = « CH », « CENTRE HOSPITALIER UNIVERSITAIRE » = « CHU »). Texte déjà en majuscules sans accents. */
+window.cliAbr=s=>String(s||'').replace(/\bCENTRE HOSPITALIER UNIVERSITAIRE\b/g,'CHU').replace(/\bCENTRE HOSPITALIER\b/g,'CH')
+  .replace(/\bSAINTES\b/g,'STES').replace(/\bSAINTS\b/g,'STS').replace(/\bSAINTE\b/g,'STE').replace(/\bSAINT\b/g,'ST');
 (()=>{
 const KEY='ssti_gmao_clients',inp=$('client'),list=$('cliList'),src=$('cliSrc');
 const LSg=()=>{try{return JSON.parse(localStorage.getItem(KEY))||null}catch(e){return null}};
 let C=(LSg()||{}).list||[],at=(LSg()||{}).at||0,act=-1,shown=[],loading=false;
-const nz=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim();
+const nz=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim();const nc=s=>window.cliAbr(nz(s));
 const cpv=c=>[c.code_postal,c.ville].filter(Boolean).join(' ');
 const contactOf=c=>[c.contact_nom,c.contact_fonction&&`(${c.contact_fonction})`].filter(Boolean).join(' ');
 function status(){if(C.length){const d=new Date(at);src.textContent=`${C.length} client${C.length>1?'s':''} de la GMAO · liste du ${d.toLocaleDateString('fr-FR')} à ${String(d.getHours()).padStart(2,'0')}h${String(d.getMinutes()).padStart(2,'0')}`}
@@ -2000,9 +2004,10 @@ async function refresh(force){const A=window.__gmaoApi;if(!A||loading)return;if(
     try{localStorage.setItem(KEY,JSON.stringify({at,list:C}))}catch(e){}
     if(list.hidden===false)open(inp.value)}
   catch(e){}finally{loading=false;status()}}
-function match(q){const n=nz(q);if(!n)return C.slice(0,60);const words=n.split(' ');
-  return C.map(c=>{const name=nz(c.organisation),all=name+' '+nz(cpv(c))+' '+nz(c.contact_nom);
-      if(!words.every(w=>all.includes(w)))return null;return{c,s:name===n?0:name.startsWith(n)?1:name.includes(n)?2:3}})
+/* Mots cherchés tels quels ou abréviations ramenées (« ST FARON » trouve « SAINT FARON » et inversement). */
+function match(q){const n=nz(q);if(!n)return C.slice(0,60);const words=n.split(' '),cn=nc(q),cwords=cn.split(' ');
+  return C.map(c=>{const name=nz(c.organisation),cname=nc(c.organisation),all=name+' '+cname+' '+nz(cpv(c))+' '+nz(c.contact_nom);
+      if(!words.every(w=>all.includes(w))&&!cwords.every(w=>all.includes(w)))return null;return{c,s:name===n||cname===cn?0:name.startsWith(n)||cname.startsWith(cn)?1:name.includes(n)||cname.includes(cn)?2:3}})
     .filter(Boolean).sort((a,b)=>a.s-b.s||a.c.organisation.localeCompare(b.c.organisation,'fr')).slice(0,40).map(x=>x.c)}
 function open(q){shown=match(q);act=-1;
   list.innerHTML=shown.length?shown.map((c,i)=>`<div class="cli-it" role="option" id="cli_${i}" data-i="${i}" aria-selected="false"><b>${esc(c.organisation)}</b><span>${esc([cpv(c),contactOf(c)].filter(Boolean).join(' · ')||'—')}</span></div>`).join('')
@@ -2015,7 +2020,7 @@ function setF(id,v,force){const e=$(id);if(!e||v==null||String(v).trim()==='')re
 function pick(c){setF('client',c.organisation,true);setF('contact',contactOf(c),true);setF('adresse',c.adresse,true);setF('cpville',cpv(c),true);
   close();toast(`Client ${c.organisation} : coordonnées reprises de la GMAO`)}
 /* Reconnaissance : nom identique à un client de la GMAO → coordonnées vides complétées. */
-function recognize(){const n=nz(inp.value);if(!n||!C.length)return;const hits=C.filter(c=>nz(c.organisation)===n);if(hits.length!==1)return;const c=hits[0];
+function recognize(){const n=nz(inp.value);if(!n||!C.length)return;const hits=C.filter(c=>nz(c.organisation)===n||nc(c.organisation)===nc(inp.value));if(hits.length!==1)return;const c=hits[0];
   const done=[setF('contact',contactOf(c)),setF('adresse',c.adresse),setF('cpville',cpv(c))].some(Boolean);
   if(inp.value!==c.organisation)setF('client',c.organisation,true);
   if(done)toast(`Client reconnu : ${c.organisation}`)}
@@ -2037,7 +2042,7 @@ addEventListener('online',()=>refresh(true));
 status();setTimeout(()=>refresh(false).then(recognize),3500);setInterval(()=>refresh(false),6e5);
 window.__gmaoClients={refresh,recognize,list:()=>C,
   /** Remplit le client (et ses coordonnées s'il est dans la GMAO) ; utilisé par les machines connues. */
-  fill(name){const c=C.find(x=>nz(x.organisation)===nz(name));if(c){pick(c);return true}setF('client',name,true);return false}};
+  fill(name){const c=C.find(x=>nz(x.organisation)===nz(name))||C.find(x=>nc(x.organisation)===nc(name));if(c){pick(c);return true}setF('client',name,true);return false}};
 })();
 </script>
 <script>
@@ -2048,7 +2053,7 @@ window.__gmaoClients={refresh,recognize,list:()=>C,
 const KEY='ssti_gmao_machines',box=$('machSug'),sn=$('sn'),snList=$('snList');
 const LSg=()=>{try{return JSON.parse(localStorage.getItem(KEY))||null}catch(e){return null}};
 let M=(LSg()||{}).list||[],at=(LSg()||{}).at||0,loading=false,shown=[],act=-1;
-const nz=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim();
+const nz=s=>window.cliAbr(String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim());
 const pret=()=>typeof kind!=='undefined'&&kind==='pret';
 /** Modèles HAWO « …DC… » : à défilement ; autres HM… : à impulsion ; sinon type inchangé. */
 /* Modèle de la GMAO écrit autrement que dans la liste (« HM 850 », « hm850 DC-V ») : modèle de la liste qui commence pareil,
@@ -2314,7 +2319,7 @@ window.__gmaoMachines={refresh,render,list:()=>M,use:m=>use(m,false),canon};
    Le technicien ajoute à côté ce qui a été modifié sous garantie. Les deux figurent côte à côte dans le PDF. */
 (()=>{
 const REM_PREV="Remplacement des éléments d'usure inclus au préventif.";
-const nz=x=>String(x||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim();
+const nz=x=>window.cliAbr(String(x||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim());
 const nzc=x=>nz(x).replace(/ /g,'');
 let FOUND=[],gTimer=null,gSeq=0;
 
@@ -2627,7 +2632,7 @@ $('client').addEventListener('input',()=>{const G=window.__gmaoClients;if(G&&!G.
    Plusieurs : liste à toucher sous le client (remplit fabricant, modèle, n° de série et type).
    Rien n'est remplacé si un n° de série est déjà saisi, ni sur un rapport rappelé ou un rapport de prêt. */
 (()=>{const box=$('cliMach'),G=()=>window.__gmaoMachines;let last='',tries=0;
-const nz=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim();
+const nz=s=>window.cliAbr(String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim());
 const off=()=>(typeof kind!=='undefined'&&kind==='pret')||(typeof CUR!=='undefined'&&CUR);
 function machines(){const cn=nz($('client').value);if(!cn||!G())return[];const seen=new Set();
   const mk=m=>nz((G().canon||(x=>x))(m.modele)).replace(/ /g,'');
@@ -2661,7 +2666,7 @@ document.addEventListener('click',e=>{if(e.target.closest('#kindSel [data-kind]'
 /* ===== Machine saisie pour la première fois : ajoutée aux machines connues du client =====
    Dès la validation du rapport, la machine (client, fabricant, modèle, n° de série) rejoint la liste gardée sur l'appareil,
    même sans réseau. Côté GMAO, machines_connues() reprend les rapports reçus (migration 0057) : la liste rechargée la garde. */
-(()=>{const nz=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim();
+(()=>{const nz=s=>window.cliAbr(String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim());
 const sh=saveHist;
 saveHist=async function(){await sh.apply(this,arguments);try{
   if(!VALID||(typeof kind!=='undefined'&&kind==='pret'))return;
@@ -2708,6 +2713,7 @@ const H=[
   "Tout est enregistré tout seul sur l'appareil, même sans réseau ou si l'écran se met en veille."]},
  {id:'client',t:ALL,k:'int',titre:'Client et machine',items:[
   "Client : bouton ▾ pour choisir un client de la GMAO (recherche par nom, ville, code postal ou contact). Contact et adresse se remplissent. Un client absent de la GMAO peut être tapé à la main.",
+  "Traits d'union et abréviations ne gênent pas : « St-Démo », « Saint Démo » et « SAINT-DEMO » désignent le même client, comme « CH » et « Centre hospitalier ».",
   "Dès le choix du client, ses machines connues de la GMAO s'affichent sous le client. Une seule machine : modèle, type de machine et n° de série (s'il est connu) sont remplis d'office. Plusieurs : toucher la machine de l'intervention.",
   "Si le n° de série n'est pas connu de la GMAO, il reste à saisir. Une machine saisie pour la première fois est ajoutée aux machines de ce client dès la validation du rapport.",
   "« N° de série » : dès 3 caractères, les n° connus sont proposés ; un n° tapé en entier complète le client et le modèle s'ils sont vides.",
