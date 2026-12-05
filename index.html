@@ -174,6 +174,8 @@ main section{scroll-margin-top:110px}
 @media print{.prog,.phb,.mic-b{display:none!important}}
 .gmao-box{border:1px solid var(--line,#d5dbe3);border-radius:10px;padding:10px 12px;margin-bottom:10px;background:#f6f9fc;display:grid;gap:6px}
 .gmao-box .gb-h{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}.gmao-box .gb-st{font-size:12.5px;padding:2px 9px;border-radius:10px}
+.gmao-box .gb-btn{border:0;cursor:pointer;font:inherit;font-size:12.5px;text-decoration:underline dotted}.gmao-box .att-l{display:grid;gap:4px;margin:2px 0}.gmao-box .att-i{display:flex;gap:8px;align-items:baseline;justify-content:space-between;flex-wrap:wrap;border-top:1px solid var(--line,#d5dbe3);padding-top:5px;font-size:13px}.gmao-box .att-i .meta{color:var(--muted,#5b6575);font-size:12px}
+.hist-item.flash{outline:2px solid #e08a00;outline-offset:2px}
 .gmao-box .gb-st.ok{background:#dff5e7;color:#17663a}.gmao-box .gb-st.wait{background:#fdecd6;color:#9a5300}
 .gmao-box .gb-p{margin:0;font-size:13px;color:var(--muted,#5b6575)}.gmao-box .gb-err{margin:0;font-size:13px;color:#b42318}
 .gmao-box .gb-form{display:flex;gap:6px;flex-wrap:wrap}.gmao-box .gb-form input{flex:1;min-width:150px}.gmao-box .gb-a{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
@@ -1279,6 +1281,7 @@ function applyOcr(d){AUTO.clear();const setF=(id,val)=>{if(val==null||String(val
 /* Lecture des notes : Claude (version Claude du rapport) ou la GMAO (lecture Mistral avec la session GMAO du technicien).
    Sans internet ou sans session : photos gardées avec le rapport (OCRP) et lues automatiquement plus tard. */
 const OCR_API='https://weld-loaner-ledger.lovable.app/api/public/notes-manuscrites';
+const OCR_HORS_SERVICE='Le service de lecture des notes ne répond pas dans la GMAO : la dernière version de la GMAO doit être publiée (Lovable → Publier → Mettre à jour). Les photos sont gardées et seront relues automatiquement.';
 const ocrMsgErr={cancelled:'Lecture arrêtée.',not_granted:'Accès à Claude refusé pour ce rapport.',rate_limited:'Limite d\'utilisation atteinte, réessayez plus tard.',image_rejected:'Une photo n\'est pas lisible (format ou taille).',invalid_json:'Les notes n\'ont pas pu être interprétées. Réessayez avec une photo plus nette.',refused:'Les notes n\'ont pas pu être lues.'};
 const dataUrlFile=(u,i)=>{const [h,b]=u.split(','),bin=atob(b),o=new Uint8Array(bin.length);for(let k=0;k<bin.length;k++)o[k]=bin.charCodeAt(k);return new File([o],'notes'+(i+1)+'.jpg',{type:(/data:([^;]+)/.exec(h)||[])[1]||'image/jpeg'})};
 function ocrPaint(){const n=OCRP.length;if(!n)return;$('ocrMsg').textContent=`${n} photo(s) de notes en attente : lecture automatique dès que la connexion${window.__gmaoApi&&!window.__gmaoApi.connected()?' à la GMAO':''} sera disponible.`}
@@ -1287,8 +1290,11 @@ let ocrBusy=false;
 async function lireNotes(images,tt,signal){let d;
   if(ocrSample){d=await ocrSample.json(ocrPrompt(tt),{images:images.map(dataUrlFile),signal,modelTier:'default'})}
   else{const A=window.__gmaoApi,t=A&&await A.token().catch(()=>null);if(!t)return null;
-    const r=await fetch(OCR_API,{method:'POST',signal,headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify({consigne:ocrPrompt(tt),images})});
-    const j=await r.json().catch(()=>({}));if(!r.ok)throw{code:'gmao',message:j.error||('Lecture refusée ('+r.status+')')};d=j.notes}
+    let r;try{r=await fetch(OCR_API,{method:'POST',signal,headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify({consigne:ocrPrompt(tt),images})})}
+    catch(e){if(e&&e.name==='AbortError')throw e;if(!navigator.onLine)throw e;throw{code:'gmao',retry:true,message:OCR_HORS_SERVICE}}
+    const j=/json/i.test(r.headers.get('content-type')||'')?await r.json().catch(()=>null):null;
+    if(!j)throw{code:'gmao',retry:true,message:r.status===404||r.status===405||r.ok?OCR_HORS_SERVICE:'Service de lecture de la GMAO indisponible ('+r.status+'). Nouvel essai automatique.'};
+    if(!r.ok)throw{code:'gmao',retry:r.status>=500||r.status===429,message:j.error||('Lecture refusée ('+r.status+')')};d=j.notes}
   if(!d||typeof d!=='object')throw{code:'invalid_json'};return d}
 async function ocrLire(images,auto){if(ocrBusy)return false;ocrBusy=true;ocrCtl=new AbortController();
   $('ocrGo').disabled=true;$('ocrStop').hidden=false;$('ocrMsg').textContent=(auto?'Connexion retrouvée : ':'')+'lecture des notes en cours… (jusqu\'à une minute)';
@@ -1299,6 +1305,7 @@ async function ocrLire(images,auto){if(ocrBusy)return false;ocrBusy=true;ocrCtl=
     toast('Rapport pré-rempli depuis les notes – à vérifier');return true}
   catch(e){if(e&&e.code==='cancelled'||(e&&e.name==='AbortError')){$('ocrMsg').textContent='Lecture arrêtée.';return false}
     if(!navigator.onLine||(e instanceof TypeError)){OCRP=images;scheduleDraft();ocrPaint();return false}
+    if(e&&e.retry){OCRP=images;scheduleDraft();$('ocrMsg').textContent=e.message;return false}
     $('ocrMsg').textContent=(e&&e.code==='gmao'?e.message:ocrMsgErr[e&&e.code])||'La lecture a échoué. Vérifiez la connexion et réessayez.';return false}
   finally{ocrBusy=false;$('ocrGo').disabled=!OCR_FILES.length;$('ocrStop').hidden=true;ocrCtl=null}}
 $('ocrGo').onclick=async()=>{if(!OCR_FILES.length)return;
@@ -1306,7 +1313,7 @@ $('ocrGo').onclick=async()=>{if(!OCR_FILES.length)return;
   if(!images.length)return;
   if(!navigator.onLine){OCRP=images;scheduleDraft();ocrPaint();toast('Pas d\'internet : notes gardées, lecture au retour de la connexion');return}
   if(await ocrLire(images,false)){OCR_FILES=[];$('ocrThumbs').innerHTML=''}};
-function ocrReprise(){if(OCRP.length&&navigator.onLine&&!ocrBusy)ocrLire(OCRP,true)}
+let ocrDernier=0;function ocrReprise(){if(OCRP.length&&navigator.onLine&&!ocrBusy&&Date.now()-ocrDernier>50000){ocrDernier=Date.now();ocrLire(OCRP,true)}}
 addEventListener('online',()=>setTimeout(ocrReprise,1500));
 setInterval(ocrReprise,60000);
 setTimeout(()=>{ocrPaint();ocrReprise()},3000);
@@ -1541,6 +1548,12 @@ addClearBtns();
 
 /* ===== Rapports enregistrés : rappeler un rapport déjà généré et le modifier ===== */
 let CUR=null,HIST=[];
+/* Liste des rapports en attente (envoi GMAO, rangement Drive) : un clic montre le rapport dans la liste des rapports enregistrés */
+window.__listeAttente=items=>`<div class="att-l">${items.map(({r,why})=>`<div class="att-i"><span><b>${esc(r.ri||'Sans numéro')}</b> · ${esc(r.client||'Client non renseigné')}${r.modele||r.sn?' · '+esc([r.modele,r.sn?'sn°'+r.sn:''].filter(Boolean).join(' ')):''}${r.dateInt?' · '+esc(fmtD(r.dateInt)):''}<br><span class="meta">${esc(why)} · validé le ${esc(fmtStamp(r.updatedAt))}</span></span><button type="button" class="link" data-voirr="${esc(r.id)}">Voir</button></div>`).join('')}</div>`;
+document.addEventListener('click',ev=>{const b=ev.target.closest('[data-voirr]');if(!b)return;const r=HIST.find(x=>x.id===b.dataset.voirr);if(!r)return;
+  $('histDet').open=true;$('histQ').value=r.ri||r.sn||r.client||'';renderHist();
+  const el=$('histList').querySelector(`[data-hopen="${CSS.escape(r.id)}"],[data-hdel="${CSS.escape(r.id)}"]`),it=el&&el.closest('.hist-item');
+  if(it){it.scrollIntoView({behavior:'smooth',block:'center'});it.classList.add('flash');setTimeout(()=>it.classList.remove('flash'),2500)}});
 function fmtStamp(t){const d=new Date(t);return `${d.toLocaleDateString('fr-FR')} à ${hhmm(t)}`}
 async function loadHist(){try{const all=await idbDo('readonly',st=>st.getAll(),'h');HIST=(all||[]).sort((a,b)=>b.updatedAt-a.updatedAt)}catch(e){HIST=[]}renderHist()}
 function renderHist(){const q=nzs($('histQ').value),list=q?HIST.filter(r=>nzs([r.ri,r.client,r.modele,r.sn,r.ville].join(' ')).includes(q)):HIST;
@@ -1892,8 +1905,10 @@ let st;function soon(ms){clearTimeout(st);st=setTimeout(()=>syncNow(false),ms||1
 
 /* Interface : encadré dans « Rapports enregistrés » */
 const box=document.createElement('div');box.id='gmaoBox';box.className='gmao-box';$('histDet').before(box);
-function render(){const n=pending().length,tot=HIST.length,conn=!!S;
-  let h=`<div class="gb-h"><b>☁ Envoi à la GMAO</b><span class="gb-st ${n?'wait':'ok'}">${busy?'Envoi en cours…':tot?(n?`${n} rapport${n>1?'s':''} en attente`:'Tous les rapports sont dans la GMAO'):'Aucun rapport enregistré'}</span></div>`;
+let voirAtt=false;
+function render(){const P=pending(),n=P.length,tot=HIST.length,conn=!!S;if(!n)voirAtt=false;
+  let h=`<div class="gb-h"><b>☁ Envoi à la GMAO</b>${n&&!busy?`<button type="button" class="gb-st wait gb-btn" id="gmaoAtt" aria-expanded="${voirAtt}" title="Voir les rapports en attente">${n} rapport${n>1?'s':''} en attente ${voirAtt?'▴':'▾'}</button>`:`<span class="gb-st ${n?'wait':'ok'}">${busy?'Envoi en cours…':tot?'Tous les rapports sont dans la GMAO':'Aucun rapport enregistré'}</span>`}</div>`;
+  if(voirAtt&&n)h+=window.__listeAttente(P.map(r=>({r,why:SY[r.id]?'modifié depuis le dernier envoi':'jamais envoyé'})));
   if(IN_FRAME)h+=`<p class="gb-p">Automatique : les rapports validés partent dans la GMAO${S&&S.email?' (compte '+esc(S.email)+')':''} dès qu'il y a internet.</p>`;
   else if(conn)h+=`<p class="gb-p">Connecté à la GMAO : ${esc(S.email||'')}. Les rapports validés partent tout seuls dès qu'il y a internet.</p>`;
   else h+=`<p class="gb-p">Pour que les rapports de cet appareil partent tout seuls dans la GMAO, connectez-vous une fois avec vos identifiants GMAO (ou ouvrez le rapport depuis la GMAO).</p>
@@ -1901,7 +1916,7 @@ function render(){const n=pending().length,tot=HIST.length,conn=!!S;
   if(lastErr)h+=`<p class="gb-err">${esc(lastErr)}</p>`;
   h+=`<div class="gb-a">${(conn||IN_FRAME)&&n?'<button type="button" class="btn btn-line" id="gmaoNow">Envoyer maintenant</button>':''}<a class="btn btn-line" href="${G.app}rapports" target="_blank" rel="noopener">Voir les rapports dans la GMAO</a>${conn&&!IN_FRAME?'<button type="button" class="link" id="gmaoOut">Se déconnecter</button>':''}</div>`;
   box.innerHTML=h}
-box.addEventListener('click',ev=>{if(ev.target.id==='gmaoNow')syncNow(true);if(ev.target.id==='gmaoOut')logout()});
+box.addEventListener('click',ev=>{if(ev.target.closest('#gmaoAtt')){voirAtt=!voirAtt;render();return}if(ev.target.id==='gmaoNow')syncNow(true);if(ev.target.id==='gmaoOut')logout()});
 box.addEventListener('submit',async ev=>{ev.preventDefault();const b=box.querySelector('button[type=submit]');b.disabled=true;b.textContent='Connexion…';
   try{await login($('gmaoEmail').value,$('gmaoPw').value);lastErr='';toast('Connecté à la GMAO');render();syncNow(true)}
   catch(e){lastErr=e.message;render()}});
@@ -2435,7 +2450,9 @@ async function traiter(){if(busy||!navigator.onLine)return;const a=Q.filter(x=>x
   try{for(const x of a){x.st='lecture';paint();
       try{const d=await lireNotes(x.images,x.type);if(!d){x.st='attente';$('ocrMsg').textContent='Connectez-vous à la GMAO (encadré « Envoi à la GMAO ») : les machines en file seront lues ensuite.';break}
         x.notes=d;x.st='lu';n++}
-      catch(e){if(!navigator.onLine||e instanceof TypeError){x.st='attente';break}x.st='erreur';x.err=(e&&e.message)||'Notes illisibles : reprenez une photo plus nette.'}
+      catch(e){if(!navigator.onLine||e instanceof TypeError){x.st='attente';break}
+        if(e&&e.retry){x.st='attente';$('ocrMsg').textContent=e.message;break}
+        x.st='erreur';x.err=(e&&e.message)||'Notes illisibles : reprenez une photo plus nette.'}
       await sauver();paint()}}
   finally{busy=false;paint();if(n)toast(`${n} machine${n>1?'s':''} lue${n>1?'s':''} : à vérifier dans « Remplir depuis mes notes manuscrites »`)}}
 $('ocrQAdd').onclick=async()=>{if(!OCR_FILES.length)return;

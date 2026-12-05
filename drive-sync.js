@@ -5,7 +5,14 @@ let busy=false;
 const get=k=>{try{return JSON.parse(localStorage.getItem(k))||{}}catch(e){return{}}};
 let queue=get(KEY),done=get(DONE);
 const notice=document.createElement('div');notice.className='gmao-box';notice.setAttribute('role','status');$('gmaoBox').after(notice);
-function paint(error){const n=Object.keys(queue).length;notice.textContent=error|| (n?n+' PDF en attente de rangement dans Drive':'Rapports PDF synchronisés avec Drive');}
+let voir=false;
+function paint(error){const ids=Object.keys(queue),n=ids.length;if(!n)voir=false;
+const txt=error||(n?n+' PDF en attente de rangement dans Drive':'Rapports PDF synchronisés avec Drive');
+if(!n){notice.textContent=txt;return}
+const SY=(window.__gmaoSync&&__gmaoSync.state().SY)||{};
+const items=ids.map(id=>{const r=(typeof HIST!=='undefined'?HIST:[]).find(x=>x.id===id)||{id,ri:'Rapport retiré de cet appareil'};return{r,why:SY[id]===queue[id].version?'prêt à ranger dans Drive':'attend l\'envoi à la GMAO'}});
+notice.innerHTML=`<button type="button" class="gb-st wait gb-btn" data-drvatt aria-expanded="${voir}" title="Voir les rapports concernés">${esc(txt)} ${voir?'▴':'▾'}</button>`+(voir&&window.__listeAttente?__listeAttente(items):'');}
+notice.addEventListener('click',ev=>{if(ev.target.closest('[data-drvatt]')){voir=!voir;paint();}});
 function save(){localStorage.setItem(KEY,JSON.stringify(queue));paint();}
 function askParent(payload){return new Promise((resolve,reject)=>{const requestId=crypto.randomUUID(),parentOrigin=new URL(document.referrer).origin;
 const listener=e=>{if(e.source!==parent||e.origin!==parentOrigin||e.data?.type!=='ssti-drive-result'||e.data.requestId!==requestId)return;clearTimeout(timer);removeEventListener('message',listener);e.data.ok?resolve():reject(new Error(e.data.error||'Rangement Drive impossible'));};
