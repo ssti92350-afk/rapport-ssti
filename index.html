@@ -2614,6 +2614,22 @@ document.addEventListener('click',e=>{if(e.target.closest('#kindSel [data-kind]'
 })();
 </script>
 <script>
+/* ===== Machine saisie pour la première fois : ajoutée aux machines connues du client =====
+   Dès la validation du rapport, la machine (client, fabricant, modèle, n° de série) rejoint la liste gardée sur l'appareil,
+   même sans réseau. Côté GMAO, machines_connues() reprend les rapports reçus (migration 0057) : la liste rechargée la garde. */
+(()=>{const nz=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim();
+const sh=saveHist;
+saveHist=async function(){await sh.apply(this,arguments);try{
+  if(!VALID||(typeof kind!=='undefined'&&kind==='pret'))return;
+  const G=window.__gmaoMachines,cli=$('client').value.trim(),sn=$('sn').value.trim();if(!G||!cli||!sn)return;
+  const M=G.list(),k=nz(sn).replace(/ /g,'');
+  if(M.some(m=>!m.pret&&nz(m.organisation)===nz(cli)&&nz(m.numero_serie).replace(/ /g,'')===k))return;
+  M.unshift({organisation:cli,fabricant:$('fab').value.trim()||null,modele:$('modele').value.trim()||null,numero_serie:sn.toUpperCase(),pret:false,vu_le:new Date().toISOString(),source:'Rapport '+(riVal()||'')});
+  try{const o=JSON.parse(localStorage.getItem('ssti_gmao_machines'))||{};localStorage.setItem('ssti_gmao_machines',JSON.stringify({at:o.at||0,list:M}))}catch(e){}
+  G.render();toast(`Machine ${$('modele').value.trim()} sn° ${sn} ajoutée aux machines de ${cli}`)}catch(e){}};
+})();
+</script>
+<script>
 /* Fonctionnement hors connexion : met l'application en cache après la première ouverture */
 if('serviceWorker' in navigator && location.protocol==='https:'){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
 </script>
