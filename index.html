@@ -201,6 +201,10 @@ main section{scroll-margin-top:110px}
 .cli-it[aria-selected="true"],.cli-it:hover{background:var(--accent-soft)}
 .cli-empty{padding:10px;font-size:13px;color:var(--muted)}
 .cli-src{font-size:11.5px;color:var(--muted)}
+.ri-ask{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:6px}
+body[data-mtype="bac"] .ri-ask{display:none}
+.eq-add{display:grid;gap:4px;padding-top:10px}
+.eq-add select{font:inherit;font-size:14px;padding:9px 10px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--fg);width:100%}
 .mach-sug{display:grid;gap:8px;padding:10px 12px;border:1px dashed var(--accent);border-radius:8px;background:var(--accent-soft)}
 .mach-sug .ms-h{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--accent)}
 .mach-sug .ms-l{display:flex;gap:6px;flex-wrap:wrap}
@@ -295,6 +299,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding-top:4px}
     <div class="f autre-only"><label for="autreNom">Type de soudeuse (préciser)</label><input id="autreNom" placeholder="Ex. soudeuse rotative, soudeuse à cloche, soudeuse sous vide…"></div>
     <div class="grid">
       <div class="f"><label for="ri" id="riLbl">N° de rapport (RI)</label><input id="ri" class="mono" placeholder="2026-S323">
+        <div class="ri-ask"><button type="button" class="btn btn-line" id="riAsk">Demander le n° à la GMAO</button><span class="cli-src" id="riMsg" role="status"></span></div>
         <label class="prov"><input type="checkbox" id="riProv"> Numéro pas encore attribué : rapport provisoire</label></div>
       <div class="f"><label for="date" id="dateLbl">Date d'intervention</label><input id="date" type="date"></div>
     </div>
@@ -2498,6 +2503,66 @@ idbDo('readonly',st=>st.get(KEY)).then(v=>{if(Array.isArray(v))Q=v.map(x=>x.st==
 document.addEventListener('input',ev=>{const b=ev.target.dataset&&ev.target.dataset.lotb;if(b==null)return;const i=li();if(i<0||!MES[type].emb[+b])return;
   MES[type].emb[+b][i]=ev.target.value;const f=$(`m_${type}_${b}_${i}`);if(f)f.value=ev.target.value;scheduleDraft()});
 })();
+</script>
+<script>
+/* ===== N° de rapport demandé à la GMAO (thermosoudeuses, rapports de prêt) =====
+   Un appui dans le champ vide, ou sur « Demander le n° à la GMAO », donne le n° suivant de l'année :
+   plus grand n° AAAA-Snnn (ou AAAA-SPnnn en prêt) des rapports définitifs de la GMAO et de cet appareil, + 1.
+   Sans réseau ou sans session GMAO : message clair, et le rapport peut rester « provisoire ». */
+(()=>{let busy=false;const r=$('ri'),msg=t=>{$('riMsg').textContent=t};
+async function ask(auto){if(busy||type==='bac')return;
+  if(auto&&(r.value.trim()||isProv()||(typeof CUR!=='undefined'&&CUR)))return;
+  if(!navigator.onLine){msg('Pas de réseau : cochez « rapport provisoire », la GMAO donnera le n° à l\'envoi.');return}
+  const A=window.__gmaoApi;
+  if(!A||!A.connected()){msg('Pas connecté à la GMAO : connectez-vous dans l\'encadré « Envoi à la GMAO » (Rapports enregistrés), ou ouvrez le rapport depuis la GMAO.');return}
+  busy=true;$('riAsk').disabled=true;msg('Demande du n° à la GMAO…');
+  try{const pret=typeof isPret==='function'&&isPret(),pre=pret?'SP':'S',year=provYear();
+    const rows=await window.gmaoGet(`rapports_intervention?select=numero&provisoire=eq.false&numero=ilike.${year}-${pre}*`).catch(()=>null);
+    if(!Array.isArray(rows)){msg('La GMAO n\'a pas répondu (session expirée ?). Reconnectez-vous dans « Envoi à la GMAO », ou cochez « rapport provisoire ».');return}
+    const re=new RegExp('^\\s*'+year+'\\s*-\\s*'+pre+'\\s*(\\d+)\\s*$','i');let max=0;
+    [...rows.map(x=>x.numero),...HIST.map(h=>h.ri)].forEach(n=>{const m=re.exec(n||'');if(m)max=Math.max(max,+m[1])});
+    if(!max){msg(`Aucun rapport ${year}-${pre} dans la GMAO : saisissez le premier n° à la main.`);return}
+    const n=`${year}-${pre}${max+1}`;
+    if(auto&&(r.value.trim()||isProv()))return;
+    if(isProv()){riSaved=n;$('riProv').checked=false;$('riProv').dispatchEvent(new Event('change',{bubbles:true}))}
+    const prev=r.value.trim();r.value=n;r.dispatchEvent(new Event('input',{bubbles:true}));scheduleDraft();
+    msg(`N° ${n} : suite du ${year}-${pre}${max}, dernier n° connu de la GMAO et de cet appareil.`);
+    toast(`N° de rapport ${n}`+(prev&&prev!==n?` (remplace ${prev})`:''))}
+  finally{busy=false;$('riAsk').disabled=false}}
+$('riAsk').addEventListener('click',()=>ask(false));
+r.addEventListener('focus',()=>ask(true));
+const clear=()=>msg('');document.addEventListener('click',e=>{if(e.target.closest('#typeSel [data-type],#kindSel [data-kind]'))setTimeout(clear,0)});
+{const nr=window.newReport;window.newReport=function(){nr.apply(this,arguments);clear()}}
+})();
+</script>
+<script>
+/* ===== Équipement de mesure =====
+   Thermosoudeuse impulsion choisie : thermomètre et dynamomètre cochés d'office (décochables).
+   Les appareils cochés sont affichés ; les autres appareils enregistrés se choisissent dans un menu déroulant. */
+(()=>{
+const pick=rx=>{const c=EQ.filter(e=>rx.test(e.n));return c.find(e=>status(e).k!=='bad')||c[0]};
+const re=renderEq;
+renderEq=function(){re.apply(this,arguments);const on=EQ.filter(e=>sel.has(e.id)),off=EQ.filter(e=>!sel.has(e.id));
+  const card=e=>{const s=status(e);return `<label class="eq"><input type="checkbox" data-eq="${e.id}" checked><span class="d"><b>${esc(e.n)}</b><span class="meta">Sn° ${esc(e.s)} · cert. n° ${esc(e.c)}</span><span class="pill ${s.k}">${s.txt}</span></span></label>`};
+  let h=on.map(card).join('');
+  if(off.length)h+=`<div class="eq-add f"><label for="eqAdd">${on.length?'Ajouter un autre appareil de mesure':'Choisir un appareil de mesure'}</label><select id="eqAdd"><option value="">— ${off.length} appareil${off.length>1?'s':''} disponible${off.length>1?'s':''} —</option>${off.map(e=>{const s=status(e);return `<option value="${e.id}">${esc(e.n)}${e.s?' · sn° '+esc(e.s):''}${s.k==='bad'?' · certificat expiré':s.k==='warn'?' · certificat à renouveler':''}</option>`}).join('')}</select></div>`;
+  else if(!EQ.length)h='<span class="lbl">Aucun appareil enregistré.</span>';
+  $('eqList').innerHTML=h};
+$('eqList').addEventListener('change',ev=>{
+  if(ev.target.id==='eqAdd'){const id=ev.target.value;if(!id)return;sel.add(id);renderEq();scheduleDraft();const e=EQ.find(x=>x.id===id);toast(`${e?e.n:'Appareil'} ajouté`);return}
+  if(ev.target.dataset.eq&&!ev.target.checked){renderEq();scheduleDraft()}});
+let before=null;
+$('typeSel').addEventListener('click',()=>{before=type},true);
+$('typeSel').addEventListener('click',ev=>{if(!ev.target.closest('[data-type="impul"]'))return;const was=before;
+  setTimeout(()=>{if(type!=='impul'||was==='impul')return;
+    const add=[pick(/thermom|thermocouple/i),pick(/dynamom/i)].filter(e=>e&&!sel.has(e.id));if(!add.length)return;
+    add.forEach(e=>sel.add(e.id));renderEq();scheduleDraft();toast(add.map(e=>e.n).join(' et ')+' cochés')},0)});
+renderEq();
+})();
+</script>
+<script>
+/* Client : la saisie relance la lecture des clients de la GMAO si la liste n'est pas encore sur l'appareil */
+$('client').addEventListener('input',()=>{const G=window.__gmaoClients;if(G&&!G.list().length&&navigator.onLine)G.refresh(true)});
 </script>
 <script>
 /* Fonctionnement hors connexion : met l'application en cache après la première ouverture */
