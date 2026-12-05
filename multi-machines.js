@@ -24,7 +24,7 @@ $('multiSerials').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('multiA
 $('multiTabs').onclick=e=>{const b=e.target.closest('[data-machine]');if(b)select(Number(b.dataset.machine));};
 async function suggest(force=false){if(CUR||$('riProv').checked)return;const id=++request,previous=$('ri').value;
 try{const api=window.__gmaoApi,t=api&&await api.token();if(!t){toast('Connectez-vous à la GMAO pour proposer le numéro suivant.');return;}
-const year=($('date').value||'').slice(0,4)||String(new Date().getFullYear());const prefix=typeof kind!=='undefined'&&kind==='pret'?'SP':'S';let rows=[],offset=0;
+const year=window.numYear?window.numYear($('date').value):String(new Date().getFullYear());const prefix=typeof kind!=='undefined'&&kind==='pret'?'SP':'S';let rows=[],offset=0;
 for(;;){const r=await fetch(api.url+'/rest/v1/rapports_intervention?select=numero,provisoire&provisoire=eq.false&order=id&offset='+offset+'&limit=1000',{headers:{apikey:api.key,Authorization:'Bearer '+t}});if(!r.ok)throw new Error();const page=await r.json();rows.push(...page);if(page.length<1000)break;offset+=1000;}
 if(id!==request||CUR||$('ri').value!==previous)return;let max=0;const re=new RegExp('^\\s*'+year+'\\s*-\\s*'+prefix+'\\s*(\\d+)\\s*$','i');
 rows.concat(HIST.map(r=>({numero:r.ri,provisoire:r.data?.f?.riProv})),machines.filter((_,i)=>i!==active).map(m=>({numero:m.f.ri,provisoire:m.f.riProv}))).forEach(r=>{if(r.provisoire)return;const m=re.exec(r.numero||'');if(m)max=Math.max(max,Number(m[1]));});

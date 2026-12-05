@@ -943,7 +943,11 @@ $('typeSel').addEventListener('click',ev=>{const b=ev.target.closest('[data-type
 document.querySelector('[data-key="conforme"]').innerHTML=chipsHTML('conforme','ok');
 /* Numéro provisoire : AAAA-S provisoire tant que le numéro définitif n'est pas connu */
 let riSaved='';
-function provYear(){return (($('date').value||'').slice(0,4))||String(new Date().getFullYear())}
+/* Année du n° de rapport : celle de la date d'intervention seulement si c'est l'année en cours ou la précédente
+   (intervention de décembre rédigée en janvier) ; sinon l'année en cours (date mal lue ou mal saisie, ex. 2012). */
+function numYear(d){const y=+String(d||'').slice(0,4),now=new Date().getFullYear();return String(y===now||y===now-1?y:now)}
+window.numYear=numYear;
+function provYear(){return numYear($('date').value)}
 function isProv(){return $('riProv').checked}
 function riVal(){return isProv()?provYear()+'-S provisoire':$('ri').value.trim()}
 function syncRi(){if(isProv()){$('ri').value=provYear()+'-S provisoire';$('ri').readOnly=true}else{$('ri').readOnly=false}
@@ -1271,6 +1275,8 @@ function ocrPrompt(tt){tt=tt||type;const T=Object.entries(TYPES).filter(([k])=>k
 Règles :
 - Ne recopie que ce qui est écrit dans les notes. N'invente rien. Si une information est absente, mets null (ou omets la clé).
 - Le client est choisi par le technicien : ne lis pas le nom du client, ni son adresse, ni sa ville.
+- Le n° de rapport est donné par la GMAO : ne le lis pas.
+- Nous sommes le ${new Date().toLocaleDateString('fr-FR')} : une date d'intervention est en principe récente ; si l'année n'est pas écrite ou pas lisible, mets null et signale-le dans "doutes".
 - Les notes sont souvent écrites sur un échantillon d'emballage (sachet) : le type d'emballage imprimé (ULTRA, BOP, STERIKING…) peut servir pour « Type d'emballage ».
 - Abréviations : T amb = T° ambiante ; TS ou Tso = température de soudure (consigne -> mesurée, ex. « 145 -> 146,6 ») ; ts / tc = temps de soudure / refroidissement ; F = force / pression (N) ; cptr ou cpt = compteur ; vXXX = version software ; AAAA-MM près du n° de série = date de fabrication ; initiales en bas = technicien.
 - Recopie mot pour mot les annotations libres (ex. « Attention produit ») dans "remarques".
@@ -1282,14 +1288,16 @@ Règles :
 Définition des types :
 ${JSON.stringify(T)}
 Réponds avec uniquement ce JSON :
-{"type":"defil|impul|sach","ri":null,"date":null,"fabricant":null,"modele":null,"numero_serie":null,"version_software":null,"date_fabrication":null,"compteur":null,"defaut_signale":"PRÉVENTIF|CURATIF|AUTRE|null","defaut_constate":null,
+{"type":"defil|impul|sach","date":null,"fabricant":null,"modele":null,"numero_serie":null,"version_software":null,"date_fabrication":null,"compteur":null,"defaut_signale":"PRÉVENTIF|CURATIF|AUTRE|null","defaut_constate":null,
 "points_de_controle":{"<libellé exact>":"<valeur possible exacte>"},"sealcheck_non_realisable":false,
 "emballages":[{"<libellé de relevé par emballage>":"valeur"}],"releves_communs":{"<libellé>":"valeur"},
 "remarques":null,"conformite":"Conforme|Non conforme|null","prochaine_revision":null,"technicien":null,"doutes":["..."]}`}
 function applyOcr(d){AUTO.clear();const setF=(id,val)=>{if(val==null||String(val).trim()==='')return;const e=$(id);if(!e)return;
     if(e.tagName==='SELECT'){const nz=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().trim(),o=[...e.options].find(o=>nz(o.text)===nz(val));if(!o)return;e.value=o.value}else e.value=String(val);AUTO.add(id)};
   if(d.type&&TYPES[d.type]&&d.type!=='bac')type=d.type;const t=TYPES[type];
-  if(d.ri&&!isProv())setF('ri',d.ri);setF('date',/^\d{4}-\d{2}-\d{2}$/.test(d.date||'')?d.date:null);
+  /* N° de rapport jamais repris des notes (il vient de la GMAO). Date gardée seulement entre 1 an avant et 1 mois après aujourd'hui. */
+  {const ok=/^\d{4}-\d{2}-\d{2}$/.test(d.date||'')&&(Date.parse(d.date)>Date.now()-366*864e5)&&(Date.parse(d.date)<Date.now()+31*864e5);
+   if(ok)setF('date',d.date);else if(d.date){d.doutes=[...(Array.isArray(d.doutes)?d.doutes:[]),`Date lue « ${d.date} » ignorée (pas une date récente) : vérifiez la date d'intervention.`]}}
   [['fab','fabricant'],['modele','modele'],['sn','numero_serie'],['soft','version_software'],['dfab','date_fabrication'],['compteur','compteur'],['defSig','defaut_signale'],['defCons','defaut_constate'],['rem','remarques'],['techNom','technicien']].forEach(([id,k])=>setF(id,d[k]));
   setF('prochaine',/^\d{4}-\d{2}$/.test(d.prochaine_revision||'')?d.prochaine_revision:null);
   const pc=d.points_de_controle||{};t.sections.forEach(([,set,items])=>items.forEach(i=>{const v=pc[i];if(v&&SETS[set].some(s=>s[0]===v)){choices[type+'|'+i]=v;AUTO.add('k:'+type+'|'+i)}}));
@@ -1910,7 +1918,7 @@ async function reserverNumero(t,year,pre,auMoins){
 window.__reserverNumero=async(year,pre,auMoins)=>{const t=await token().catch(()=>null);if(!t)return{session:false};return reserverNumero(t,year,pre,auMoins)};
 window.__maxLocal=maxLocal;
 const isProvRec=r=>!!(r.data&&r.data.f&&r.data.f.riProv)||/provisoire/i.test(r.ri||'');
-async function nextNumero(t,r){const pret=r.data&&r.data.kind==='pret',year=(/^(\d{4})/.exec(r.ri||'')||[])[1]||String((r.dateInt||'').slice(0,4)||new Date().getFullYear()),pre=pret?'SP':'S';
+async function nextNumero(t,r){const pret=r.data&&r.data.kind==='pret',year=numYear(((/^(\d{4})/.exec(r.ri||'')||[])[1])||r.dateInt),pre=pret?'SP':'S';
   const rs=await reserverNumero(t,year,pre,maxLocal(year,pre));if(rs.numero)return rs.numero;if(!rs.absente)return '';
   const q=await fetch(`${G.url}/rest/v1/rapports_intervention?select=numero,provisoire&provisoire=eq.false&numero=ilike.${year}-${pre}*`,{headers:H(t)});
   if(!q.ok)return '';const rows=await q.json(),re=new RegExp('^\\s*'+year+'\\s*-\\s*'+pre+'\\s*(\\d+)\\s*$','i');let max=0;
@@ -2391,7 +2399,7 @@ async function nextRi(){if(pretK()||!$('garantie').checked||(typeof CUR!=='undef
   if(cur&&isProv())return;if(cur&&nzc(cur)!==nzc(orig))return;
   if(cur){r.value='';r.dispatchEvent(new Event('input',{bubbles:true}))}
   if(type==='bac'){$('client').dispatchEvent(new Event('change',{bubbles:true}));return}
-  const year=($('date').value||'').slice(0,4)||String(new Date().getFullYear()),re=new RegExp('^\\s*'+year+'\\s*-\\s*S\\s*(\\d+)\\s*$','i');
+  const year=numYear($('date').value),re=new RegExp('^\\s*'+year+'\\s*-\\s*S\\s*(\\d+)\\s*$','i');
   const rows=typeof window.gmaoGet==='function'?await window.gmaoGet(`rapports_intervention?select=numero&provisoire=eq.false&numero=ilike.${year}-S*`).catch(()=>null):null;
   if(!$('garantie').checked||r.value.trim())return;
   if(Array.isArray(rows)){let max=0;[...rows.map(x=>x.numero),...HIST.map(h=>h.ri)].forEach(n=>{const m=re.exec(n||'');if(m)max=Math.max(max,+m[1])});
