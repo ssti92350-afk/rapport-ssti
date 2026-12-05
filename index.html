@@ -2039,8 +2039,14 @@ let M=(LSg()||{}).list||[],at=(LSg()||{}).at||0,loading=false,shown=[],act=-1;
 const nz=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim();
 const pret=()=>typeof kind!=='undefined'&&kind==='pret';
 /** Modèles HAWO « …DC… » : à défilement ; autres HM… : à impulsion ; sinon type inchangé. */
-const guess=m=>{const x=String(m||'').toUpperCase().replace(/\s+/g,'');const k=window.modeleType&&window.modeleType(m);if(k)return k;
-  return /^HM8000/.test(x)?'sach':/MEDISAFE|^SI(PCF|DIGITAL)|^SISA/.test(x)?'bac':/DC/.test(x)||/^HM\d+D$/.test(x)||/^(HD|HPL|ECOPA)/.test(x)?'defil':/^HM\d/.test(x)?'impul':''};
+/* Modèle de la GMAO écrit autrement que dans la liste (« HM 850 », « hm850 DC-V ») : modèle de la liste qui commence pareil,
+   s'il n'y en a qu'un (HM850 → HM850DCV). Un modèle ambigu (HM500 : HM500D ou HM500ASV) est laissé tel quel. */
+const canon=m=>{const x=String(m||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(!x||!window.modeleType||window.modeleType(m))return m||'';
+  const all=['defil','impul','sach','bac'].flatMap(t=>window.modelesDe?window.modelesDe(t):[]);
+  const hits=[...new Set(all.filter(y=>{const z=y.toUpperCase().replace(/[^A-Z0-9]/g,'');return z.startsWith(x)||x.startsWith(z)}))];
+  return hits.length===1?hits[0]:m};
+const guess=m=>{const c=canon(m),x=String(c||'').toUpperCase().replace(/[^A-Z0-9]/g,'');const k=window.modeleType&&window.modeleType(c);if(k)return k;
+  return /^HM8000/.test(x)?'sach':/MEDISAFE|^SI(PCF|DIGITAL)|^SISA/.test(x)?'bac':/DC/.test(x)||/^HM\d+D$/.test(x)||/^(HD|HPL|ECOPA)/.test(x)?'defil':/^HM\d+AS/.test(x)?'impul':''};
 async function refresh(force){const A=window.__gmaoApi;if(!A||loading)return;if(!force&&M.length&&Date.now()-at<6e5)return;loading=true;
   try{const t=await A.token();if(!t)return;
     const r=await fetch(A.url+'/rest/v1/rpc/machines_connues',{method:'POST',headers:{apikey:A.key,Authorization:'Bearer '+t,'Content-Type':'application/json'},body:'{}'});
@@ -2061,7 +2067,7 @@ function use(m,withClient){
   const g=guess(m.modele);
   if(!pret()&&g&&typeof type!=='undefined'&&type!==g&&type!=='autre'){const b=document.querySelector(`#typeSel [data-type="${g}"]`);b&&b.click()}
   if(pret()&&g&&typeof type!=='undefined'&&type!==g){const b=document.querySelector(`#typeSel [data-type="${g}"]`);b&&b.click()}
-  setF('fab',m.fabricant||$('fab').value||'HAWO');if(m.modele)setF('modele',m.modele);if(m.numero_serie)setF('sn',m.numero_serie);
+  setF('fab',m.fabricant||$('fab').value||'HAWO');if(m.modele)setF('modele',canon(m.modele));if(m.numero_serie)setF('sn',m.numero_serie);
   if(withClient&&!pret()&&m.organisation&&nz($('client').value)!==nz(m.organisation)&&window.__gmaoClients)window.__gmaoClients.fill(m.organisation);
   render();closeSn();toast(`Machine ${m.modele||''}${m.numero_serie?' sn° '+m.numero_serie:''} reprise de la GMAO`)}
 box.addEventListener('click',e=>{const b=e.target.closest('[data-mi]');if(b)use(M[+b.dataset.mi],false)});
@@ -2088,7 +2094,7 @@ snList.addEventListener('click',e=>{const it=e.target.closest('.cli-it');if(it)u
 document.addEventListener('click',e=>{if(e.target.closest('#kindSel [data-kind],#typeSel [data-type]'))setTimeout(render,0);if(!e.target.closest('#sn,#snList'))closeSn()});
 addEventListener('online',()=>refresh(true));
 render();setTimeout(()=>refresh(false),4000);setInterval(()=>refresh(false),6e5);
-window.__gmaoMachines={refresh,render,list:()=>M,use:m=>use(m,false)};
+window.__gmaoMachines={refresh,render,list:()=>M,use:m=>use(m,false),canon};
 })();
 </script>
 <script>
@@ -2242,6 +2248,7 @@ window.__gmaoMachines={refresh,render,list:()=>M,use:m=>use(m,false)};
   let ADD=(()=>{try{const v=JSON.parse(localStorage.getItem(MK));if(v&&typeof v==='object')return{defil:[],impul:[],sach:[],bac:[],...v}}catch(e){}return{defil:[],impul:[],sach:[],bac:[]}})();
   const list=t=>[...(BASE[t]||[]),...(ADD[t]||[])];
   window.modeleType=m=>{const x=nz(m);if(!x)return'';return ['defil','impul','sach','bac'].find(t=>list(t).some(y=>nz(y)===x))||''};
+  window.modelesDe=t=>list(t);
   const S=$('modeleSel'),I=$('modele');
   const on=()=>(type==='defil'||type==='impul'||type==='sach'||type==='bac')&&!(typeof kind!=='undefined'&&kind==='pret');
   let last=null,lastT=null,free=false;
@@ -2595,14 +2602,17 @@ $('client').addEventListener('input',()=>{const G=window.__gmaoClients;if(G&&!G.
 </script>
 <script>
 /* ===== Client choisi : ses machines de la GMAO tout de suite sous le client =====
-   Une seule machine (avec n° de série) : informations machine et type de machine remplis d'office.
+   Une seule machine : modèle (écrit comme dans la liste des modèles), type de machine et n° de série s'il est connu remplis d'office.
    Plusieurs : liste à toucher sous le client (remplit fabricant, modèle, n° de série et type).
    Rien n'est remplacé si un n° de série est déjà saisi, ni sur un rapport rappelé ou un rapport de prêt. */
 (()=>{const box=$('cliMach'),G=()=>window.__gmaoMachines;let last='',tries=0;
 const nz=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim();
 const off=()=>(typeof kind!=='undefined'&&kind==='pret')||(typeof CUR!=='undefined'&&CUR);
 function machines(){const cn=nz($('client').value);if(!cn||!G())return[];const seen=new Set();
-  return G().list().filter(m=>!m.pret&&nz(m.organisation)===cn).filter(m=>{const k=nz(m.numero_serie)||'mod:'+nz(m.modele);if(seen.has(k))return false;seen.add(k);return true})}
+  const mk=m=>nz((G().canon||(x=>x))(m.modele)).replace(/ /g,'');
+  const L=G().list().filter(m=>!m.pret&&nz(m.organisation)===cn).filter(m=>{const k=nz(m.numero_serie)||'mod:'+mk(m);if(seen.has(k))return false;seen.add(k);return true});
+  /* Même modèle connu avec et sans n° de série (« HM850 » et « HM 850 DC-V sn° … ») : seule la machine avec n° de série reste. */
+  const withSn=new Set(L.filter(m=>m.numero_serie).map(mk));return L.filter(m=>m.numero_serie||!withSn.has(mk(m)))}
 function paint(list){if(!list.length||off()){box.hidden=true;return}const cur=nz($('sn').value);
   box.innerHTML=`<div class="ms-h"><b>${list.length} machine${list.length>1?'s':''} de ce client dans la GMAO</b><span>Touchez la machine de l'intervention : informations machine et type remplis</span></div>
     <div class="ms-l">${list.slice(0,24).map(m=>`<button type="button" class="mach-chip" data-cm="${G().list().indexOf(m)}" aria-pressed="${!!m.numero_serie&&nz(m.numero_serie)===cur}"><b>${esc(m.modele||'Modèle ?')}${m.numero_serie?' · sn° '+esc(m.numero_serie):''}</b><span>${esc(m.numero_serie?(m.source||''):'modèle connu, n° de série à saisir')}</span></button>`).join('')}</div>`;
@@ -2610,9 +2620,10 @@ function paint(list){if(!list.length||off()){box.hidden=true;return}const cur=nz
 function check(){if(off()){box.hidden=true;return}const cn=nz($('client').value);
   if(!G()||!G().list().length){if(cn&&tries++<3&&G()){G().refresh(true).then(check)}return}
   const list=machines();paint(list);if(!cn||cn===last)return;last=cn;
-  const withSn=list.filter(m=>m.numero_serie);
   if($('sn').value.trim()||list.length===0)return;
-  if(withSn.length===1&&list.length===1){G().use(withSn[0]);toast(`Machine de ${$('client').value} : ${withSn[0].modele||''} sn° ${withSn[0].numero_serie} remplie`);paint(machines())}
+  /* Une seule machine connue : modèle et type de machine remplis d'office, avec le n° de série si la GMAO le connaît. */
+  if(list.length===1){const m=list[0];G().use(m);
+    toast(m.numero_serie?`Machine de ${$('client').value} : ${$('modele').value} sn° ${m.numero_serie} remplie`:`Machine de ${$('client').value} : ${$('modele').value} remplie – n° de série inconnu de la GMAO, à saisir`);paint(machines())}
   else if(list.length>1)toast(`${list.length} machines pour ce client : touchez celle de l'intervention sous le client`)}
 box.addEventListener('click',e=>{const b=e.target.closest('[data-cm]');if(!b)return;const m=G().list()[+b.dataset.cm];if(!m)return;
   if($('sn').value.trim()&&m.numero_serie&&nz($('sn').value)!==nz(m.numero_serie)&&!confirm(`Remplacer la machine sn° ${$('sn').value.trim()} par ${m.modele||''} sn° ${m.numero_serie} ?`))return;
