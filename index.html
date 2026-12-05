@@ -120,7 +120,11 @@ body[data-mtype="impul"] .pv-defil,body[data-mtype="sach"] .pv-defil,body[data-m
 .kindsel .typecard b{font-size:15px}
 .checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 14px}
 .checks .eq{border-bottom:1px solid var(--line)}
-@media (max-width:520px){.bar-title{flex-basis:100%}.bar-in .btn{flex:1}}
+@media (max-width:520px){.bar-title{flex-basis:100%}.bar-in .btn{flex:1}.bar-in #btnQuit{flex:none}.quit-t{display:none}}
+.quit-ov{position:fixed;inset:0;z-index:50;background:color-mix(in srgb,var(--fg) 55%,transparent);display:grid;place-items:center;padding:16px}
+.quit-ov[hidden]{display:none}
+.quit-box{background:var(--surface);color:var(--fg);border-radius:10px;padding:20px;max-width:420px;width:100%;display:grid;gap:12px}
+.quit-box h2{font-size:18px;margin:0}.quit-box p{margin:0;font-size:14px}
 .drop{display:flex;gap:8px;flex-wrap:wrap}
 .drop label.btn{display:inline-flex;align-items:center}
 .drop input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
@@ -250,6 +254,13 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding-top:4px}
   <div class="bar-title">Rapport d'intervention<small id="barRi">RI n° —</small><small id="draftSt" class="draft-st"></small></div>
   <button class="btn btn-ghost" id="btnReset" type="button">Nouveau rapport</button>
   <button class="btn btn-main" id="btnPdf" type="button">Générer le PDF</button>
+  <button class="btn btn-ghost" id="btnQuit" type="button" title="Se déconnecter de la GMAO et arrêter" aria-label="Déconnexion">⏻<span class="quit-t"> Déconnexion</span></button>
+</div></div>
+<div class="quit-ov" id="quitOv" hidden><div class="quit-box" role="dialog" aria-modal="true" aria-labelledby="quitH">
+  <h2 id="quitH">Déconnecté de la GMAO</h2>
+  <p id="quitTxt"></p>
+  <div class="drop"><button type="button" class="btn btn-go" id="quitClose">Fermer l'application</button><button type="button" class="btn btn-line" id="quitBack">Se reconnecter</button></div>
+  <p class="cli-src" id="quitMsg"></p>
 </div></div>
 
 <main><div class="sheet">
@@ -1951,7 +1962,7 @@ addEventListener('online',()=>soon(800));
 setInterval(()=>{if(pending().length)syncNow(false)},120000);
 render();setTimeout(()=>{IN_FRAME&&!S?askParent().then(()=>soon(300)):soon(300)},2500);
 window.__gmaoSync={syncNow,pending,uuidFor,state:()=>({S,SY,lastErr,IN_FRAME})};
-window.__gmaoApi={url:G.url,key:G.key,token,connected:()=>!!S||IN_FRAME};
+window.__gmaoApi={url:G.url,key:G.key,token,connected:()=>!!S||IN_FRAME,logout,inFrame:IN_FRAME};
 })();
 </script>
 <script>
@@ -2627,6 +2638,25 @@ saveHist=async function(){await sh.apply(this,arguments);try{
   M.unshift({organisation:cli,fabricant:$('fab').value.trim()||null,modele:$('modele').value.trim()||null,numero_serie:sn.toUpperCase(),pret:false,vu_le:new Date().toISOString(),source:'Rapport '+(riVal()||'')});
   try{const o=JSON.parse(localStorage.getItem('ssti_gmao_machines'))||{};localStorage.setItem('ssti_gmao_machines',JSON.stringify({at:o.at||0,list:M}))}catch(e){}
   G.render();toast(`Machine ${$('modele').value.trim()} sn° ${sn} ajoutée aux machines de ${cli}`)}catch(e){}};
+})();
+</script>
+<script>
+/* ===== Bouton « Déconnexion » (barre du haut) : ferme la session GMAO de l'appareil et arrête le rapport =====
+   Le rapport en cours et les rapports pas encore envoyés restent sur l'appareil ; ils partiront après la prochaine connexion.
+   Ouvert dans la GMAO, la session est celle de la GMAO : on renvoie vers sa propre déconnexion. */
+(()=>{const A=()=>window.__gmaoApi,ov=$('quitOv');
+$('btnQuit').addEventListener('click',async()=>{const a=A();
+  if(a&&a.inFrame){toast('Rapport ouvert dans la GMAO : utilisez « Déconnexion » en haut de la GMAO.');return}
+  const n=window.__gmaoSync?window.__gmaoSync.pending().length:0;
+  if(!confirm('Se déconnecter de la GMAO et arrêter ?\n\nLe rapport en cours reste enregistré sur cet appareil.'+(n?`\n${n} rapport(s) pas encore envoyé(s) à la GMAO : ils partiront après la prochaine connexion.`:'')))return;
+  try{if(typeof saveDraft==='function')await saveDraft()}catch(e){}
+  if(a&&a.connected())a.logout();
+  $('quitTxt').textContent='Le rapport en cours est gardé sur cet appareil'+(n?`, ainsi que ${n} rapport(s) à envoyer (ils partiront après la prochaine connexion)`:'')+'. Vous pouvez fermer l\'application.';
+  $('quitMsg').textContent='';ov.hidden=false;$('quitClose').focus()});
+$('quitClose').addEventListener('click',()=>{window.close();
+  setTimeout(()=>{$('quitMsg').textContent='Fermez l\'onglet, ou quittez l\'appli depuis la liste des applications ouvertes du téléphone ou de la tablette.'},300)});
+$('quitBack').addEventListener('click',()=>{ov.hidden=true;const b=$('gmaoBox');if(b){const d=b.closest('details');if(d)d.open=true;b.scrollIntoView({behavior:'smooth',block:'center'})}
+  toast('Connectez-vous avec vos identifiants GMAO dans l\'encadré « Envoi à la GMAO »')});
 })();
 </script>
 <script>
