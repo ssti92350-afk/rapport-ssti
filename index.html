@@ -120,7 +120,7 @@ body[data-mtype="impul"] .pv-defil,body[data-mtype="sach"] .pv-defil,body[data-m
 .kindsel .typecard b{font-size:15px}
 .checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 14px}
 .checks .eq{border-bottom:1px solid var(--line)}
-@media (max-width:520px){.bar-title{flex-basis:100%}.bar-in .btn{flex:1}.bar-in #btnQuit{flex:none;padding:9px 10px}.bar-in .btn{white-space:nowrap;padding-inline:8px;font-size:13.5px}.quit-t{display:none}}
+@media (max-width:520px){.bar-title{flex-basis:100%}.bar-in .btn{flex:1}.bar-in #btnQuit,.bar-in #btnHelp{flex:none;padding:9px 10px}.bar-in .btn{white-space:nowrap;padding-inline:8px;font-size:13.5px}.quit-t{display:none}}
 #btnQuit{display:inline-flex;align-items:center;justify-content:center;gap:6px}#btnQuit .pwr{width:20px;height:20px;flex:none}
 .quit-ov{position:fixed;inset:0;z-index:50;background:color-mix(in srgb,var(--fg) 55%,transparent);display:grid;place-items:center;padding:16px}
 .quit-ov[hidden]{display:none}
@@ -2669,6 +2669,130 @@ $('quitClose').addEventListener('click',()=>{window.close();
   setTimeout(()=>{$('quitMsg').textContent='Fermez l\'onglet, ou quittez l\'appli depuis la liste des applications ouvertes du téléphone ou de la tablette.'},300)});
 $('quitBack').addEventListener('click',()=>{ov.hidden=true;const b=$('gmaoBox');if(b){const d=b.closest('details');if(d)d.open=true;b.scrollIntoView({behavior:'smooth',block:'center'})}
   toast('Connectez-vous avec vos identifiants GMAO dans l\'encadré « Envoi à la GMAO »')});
+})();
+</script>
+<script>
+/* ===== Aide du rapport d'intervention (bouton « ? » de la barre du haut) =====
+   Aide intégrée au formulaire, disponible sans réseau. Seules les rubriques qui s'appliquent au rapport en cours
+   (intervention ou prêt, type de machine) sont montrées ; « Voir aussi les autres types de rapport » les affiche toutes.
+   Exemples fictifs seulement (Clinique Démo, sn 100200, 2026-S001). */
+(()=>{
+const ALL='all',SOUD=['defil','impul','sach','autre'];
+/* t : types de machine concernés (ALL = tous) ; k : 'int' (rapport d'intervention), 'pret' (soudeuse de prêt) ou ALL */
+const H=[
+ {id:'start',t:ALL,k:ALL,titre:'Commencer un rapport',items:[
+  "En haut du formulaire, choisir le type de rapport : rapport d'intervention ou soudeuse de prêt.",
+  "Puis le type de machine : thermosoudeuse à défilement, à impulsion, de fabrication sachets (HM8000ASV), bac à ultrasons SI PCF ou autre type de soudeuse. Les rubriques s'adaptent au type choisi.",
+  "La barre « Rubriques – Aller à ▾ » sous la barre du haut montre l'avancement et permet d'aller directement à une rubrique.",
+  "Tout est enregistré tout seul sur l'appareil, même sans réseau ou si l'écran se met en veille."]},
+ {id:'client',t:ALL,k:'int',titre:'Client et machine',items:[
+  "Client : bouton ▾ pour choisir un client de la GMAO (recherche par nom, ville, code postal ou contact). Contact et adresse se remplissent. Un client absent de la GMAO peut être tapé à la main.",
+  "Dès le choix du client, ses machines connues de la GMAO s'affichent sous le client. Une seule machine : modèle, type de machine et n° de série (s'il est connu) sont remplis d'office. Plusieurs : toucher la machine de l'intervention.",
+  "Si le n° de série n'est pas connu de la GMAO, il reste à saisir. Une machine saisie pour la première fois est ajoutée aux machines de ce client dès la validation du rapport.",
+  "« N° de série » : dès 3 caractères, les n° connus sont proposés ; un n° tapé en entier complète le client et le modèle s'ils sont vides.",
+  "« ▦ Étiquette QR de cette machine » imprime une étiquette : la scanner ouvre un rapport déjà rempli pour cette machine."]},
+ {id:'serie',t:SOUD,k:'int',titre:'Plusieurs machines identiques chez le même client',items:[
+  "Dans « Information machine », encadré « Plusieurs machines identiques chez ce client ? » : ajouter les autres n° de série (ou « + » sur ceux proposés).",
+  "Remplir et générer le PDF de la première machine, puis « Machine suivante » : tout le rapport est repris, seuls le n° de série, les valeurs mesurées, les photos et les observations sont vidés, et le n° de rapport passe au suivant."]},
+ {id:'num',t:['defil','impul','sach','autre'],k:ALL,titre:'N° de rapport',items:[
+  "Bouton « Demander le n° à la GMAO » sous le champ (réseau et connexion GMAO nécessaires) : la GMAO réserve le n° suivant de l'année, par ex. 2026-S001 (2026-SP001 pour une soudeuse de prêt). Il n'est jamais donné à deux techniciens.",
+  "Un n° demandé puis abandonné n'est pas redonné : ne le demander que pour un rapport qui sera bien fait.",
+  "Sans réseau : cocher le n° provisoire (« AAAA-S provisoire »). Le PDF porte la mention PROVISOIRE et la GMAO donne le n° définitif à l'envoi."]},
+ {id:'numbac',t:['bac'],k:'int',titre:'N° de rapport (bac à ultrasons)',items:[
+  "Le n° est calculé tout seul : année, 4 premières lettres du client, mois et jour de l'intervention, rang du rapport du jour pour ce client. Exemple fictif : 2026-CLIN1205/01 puis 2026-CLIN1205/02 pour la Clinique Démo.",
+  "Un n° tapé à la main n'est jamais remplacé."]},
+ {id:'ctrl',t:SOUD,k:'int',titre:'Points de contrôle',items:[
+  "Chaque ligne : Contrôlé / Remplacé / N/A, ou Oui / Non. 📷 sur une ligne ajoute une photo légendée « Rubrique – ligne ».",
+  "« Tout valider » en tête de rubrique remplit toute la rubrique (pièces sur Remplacé, pièces de 2e et 3e niveau sur Contrôlé). Chaque ligne reste modifiable.",
+  "Type d'intervention « Préventif » : toutes les cases à valider sont remplies d'office, décochables ; les pièces de 2e et 3e niveau sont sur Contrôlé, à passer en Remplacé à la main si besoin.",
+  "SEALCHECK peut être barré quand l'emballage ne permet pas le test.",
+  "« + Ajouter une ligne » pour un point en plus ; « Garder pour les prochains rapports de cette machine » la fait revenir automatiquement."]},
+ {id:'bac',t:['bac'],k:'int',titre:'Bac à ultrasons SI PCF',items:[
+  "Rapport de maintenance préventive et qualification (ISO 15883-1). Réponses Conforme / Non conforme / N/A.",
+  "Les lignes mesurées ont une case de valeur avec l'attendu et l'unité : la valeur passe en rouge si elle est hors tolérance.",
+  "Relevés par cycle : programme / n° de cycle, dosage détergent, températures T1 / T2, résultat Tosi, et lots Tosi / Tosi Lumcheck.",
+  "Remarques / divers sont pré-remplies avec le texte du rapport type."]},
+ {id:'sach',t:['sach'],k:'int',titre:'Thermosoudeuse de fabrication sachets (HM8000ASV)',items:[
+  "Contrôles d'intégrité, rouleaux d'avancement, pièces de 2e / 3e niveau, contrôles température, pression (> 350 N), longueur et essais de coupe.",
+  "Relevés : T°, ts, tc, pression et longueur de coupe. Le PDF porte la version propre à ce rapport (« Hm8000-ver1.0 »)."]},
+ {id:'autre',t:['autre'],k:'int',titre:'Autre type de soudeuse',items:[
+  "Indiquer le type de soudeuse. Rubriques, points de contrôle et mesures sont modifiables selon la machine.",
+  "Ils peuvent être enregistrés comme modèle sur l'appareil pour être réutilisés."]},
+ {id:'mes',t:SOUD,k:'int',titre:'Mesures, emballages et appareils de mesure',items:[
+  "Plusieurs emballages possibles, chacun avec sa consigne, ses mesures et son n° de lot (imprimé seulement s'il est rempli ; la validation propose de l'ajouter).",
+  "Relevés non applicables : case « N/A » en tête de la rubrique. Les cases sont grisées et affichent N/A ; les valeurs saisies reviennent si on décoche.",
+  "Appareils de mesure : cocher ceux utilisés, les autres sont dans le menu déroulant. En impulsion, thermomètre et dynamomètre sont cochés d'office.",
+  "Une alerte prévient dès 1 mois avant l'échéance du certificat d'un appareil, en rouge une fois expiré."]},
+ {id:'notes',t:SOUD,k:'int',titre:'Remplir depuis ses notes manuscrites',items:[
+  "Choisir d'abord le client : la lecture ne le modifie jamais.",
+  "« Remplir depuis mes notes manuscrites » → « Photographier / choisir les notes » (5 photos au plus), puis « Lire et remplir ce rapport ».",
+  "Plusieurs machines chez le même client : une série de photos par machine, puis « + Mettre en file » à chaque fois. Sans internet, les photos sont lues au retour de la connexion ; « Ouvrir et vérifier » ouvre chaque rapport pré-rempli.",
+  "Les champs lus sont en orange : un appui dans le champ ou sur la ligne vaut contrôle et retire l'orange. Vérifier avant de valider.",
+  "Exemple fictif de notes : « HM660ASV, sn 100200, TS 145 → 146,6, ts 2 s, tc 3 s, F 128 N »."]},
+ {id:'gar',t:ALL,k:'int',titre:'Intervention sous garantie',items:[
+  "Rubrique « Demande formulée » : cocher « sous garantie », puis rappeler la machine en tapant le nom du client ou le n° de série.",
+  "Le rapport d'origine remplit ce qui avait été fait ; à côté, saisir ce qui est modifié sous garantie. Les relevés de mesures d'origine sont repris.",
+  "L'intervention a son propre n° de rapport (suite de la numérotation), avec la mention « sous garantie » et le n° du rapport d'origine en référence. « Préventif » passe en « Curatif »."]},
+ {id:'int',t:ALL,k:'int',titre:'Partie interne technicien (🔒)',items:[
+  "N'apparaît jamais dans le PDF : observations particulières, pièces à remplacer ou à vérifier au prochain préventif.",
+  "« Rappel du prochain préventif » : date et délai d'alerte (1 ou 2 mois avant). Ces informations reviennent au prochain rapport de la même machine."]},
+ {id:'pret',t:ALL,k:'pret',titre:'Rapport de soudeuse de prêt',items:[
+  "N° de type 2026-SP001 (ou « AAAA-SP provisoire »), date de départ, client avec pays.",
+  "Choisir la soudeuse dans le parc de prêt proposé : modèle, n° de série et type se remplissent.",
+  "Accessoires fournis, preuves de contrôle (échantillons, Seal check), type d'emballage, critères de soudure, compteur de pièces (ou N/A si la machine n'en a pas), SAV / remarques et conformité."]},
+ {id:'pdf',t:ALL,k:ALL,titre:'Photos, signatures, validation et PDF',items:[
+  "Photos (avec légende) et documents joints : ajoutés en annexe du PDF.",
+  "Signatures au doigt du technicien et du client (« N/A » si le client ne signe pas).",
+  "« Générer le PDF » demande d'abord une validation : liste des manques et des points à vérifier, case de confirmation et nom du validateur.",
+  "Nom du fichier : n° de rapport, modèle, n° de série et client (ex. fictif « 2026-S001 HM660ASV sn°100200 CLINIQUE DEMO.pdf »)."]},
+ {id:'save',t:ALL,k:ALL,titre:'Enregistrement, envoi à la GMAO et anciens rapports',items:[
+  "Chaque rapport validé part dans la GMAO dès qu'il y a internet (encadré « ☁ Envoi à la GMAO »). Ouvert seul, se connecter une fois avec ses identifiants GMAO.",
+  "« Rapports enregistrés » liste les rapports faits sur l'appareil : « Modifier ce rapport » le rouvre, le PDF corrigé porte la mention « Version modifiée ».",
+  "« Nouveau rapport » repart d'un formulaire vide ; le rapport en cours est mis de côté (bandeau « Reprendre ce rapport »). « Effacer » vide une rubrique.",
+  "Bouton marche/arrêt : déconnexion de la GMAO. Le rapport en cours et les rapports non envoyés restent sur l'appareil."]},
+ {id:'dictee',t:ALL,k:ALL,titre:'Dictée vocale',items:[
+  "Dans un champ de saisie, bouton « 🎤 Dicter » en bas à droite : le texte s'insère au curseur.",
+  "Dire « virgule », « point final » ou « à la ligne » pour la ponctuation."]},
+];
+const css=document.createElement('style');css.textContent=`
+#btnHelp{font-weight:700;min-width:38px}
+.help-ov{position:fixed;inset:0;z-index:55;background:color-mix(in srgb,var(--fg) 45%,transparent);display:flex;justify-content:flex-end}
+.help-ov[hidden]{display:none}
+.help-p{background:var(--surface);color:var(--fg);width:min(480px,100%);height:100%;overflow:auto;padding:16px 16px calc(24px + env(safe-area-inset-bottom,0px));display:grid;gap:10px;align-content:start}
+.help-h{display:flex;align-items:center;gap:8px}.help-h h2{font-size:18px;margin:0;flex:1}
+.help-for{font-size:13px;color:var(--muted)}
+.help-p input[type=search]{width:100%}
+.help-p details{border:1px solid var(--line,#ccd);border-radius:8px;padding:8px 10px}
+.help-p summary{font-weight:600;cursor:pointer}
+.help-p ul{margin:8px 0 0;padding-left:20px;display:grid;gap:6px;font-size:14px}
+.help-all{font-size:13.5px;display:flex;gap:8px;align-items:center;justify-content:flex-start}.help-all input{width:auto;flex:none;margin:0}
+.help-none{font-size:14px;color:var(--muted)}`;
+document.head.appendChild(css);
+const bar=$('btnQuit');const b=document.createElement('button');b.type='button';b.className='btn btn-ghost';b.id='btnHelp';
+b.title="Aide du rapport d'intervention";b.setAttribute('aria-label',"Aide du rapport d'intervention");b.textContent='?';bar.parentNode.insertBefore(b,bar);
+const ov=document.createElement('div');ov.className='help-ov';ov.id='helpOv';ov.hidden=true;
+ov.innerHTML=`<div class="help-p" role="dialog" aria-modal="true" aria-labelledby="helpH">
+  <div class="help-h"><h2 id="helpH">Aide – rapport d'intervention</h2><button type="button" class="btn btn-line" id="helpX" aria-label="Fermer l'aide">✕</button></div>
+  <div class="help-for" id="helpFor"></div>
+  <input type="search" id="helpQ" placeholder="Rechercher dans l'aide (ex. garantie, n° de série)" aria-label="Rechercher dans l'aide">
+  <label class="help-all"><input type="checkbox" id="helpAll"> Voir aussi les autres types de rapport</label>
+  <div id="helpL"></div></div>`;
+document.body.appendChild(ov);
+const nz=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+const curK=()=>typeof kind!=='undefined'&&kind==='pret'?'pret':'int',curT=()=>typeof type!=='undefined'?type:'defil';
+const fits=h=>(h.k===ALL||h.k===curK())&&(h.t===ALL||h.t.includes(curT()));
+function paint(){const all=$('helpAll').checked,q=nz($('helpQ').value).trim(),words=q?q.split(/\s+/):[];
+  const nom=curK()==='pret'?'Soudeuse de prêt':((typeof TYPES!=='undefined'&&TYPES[curT()]&&TYPES[curT()].nom)||'');
+  $('helpFor').textContent=all?'Toutes les rubriques d\'aide du rapport.':`Aide pour ce rapport : ${nom}.`;
+  const L=H.filter(h=>all||fits(h)).filter(h=>!words.length||words.every(w=>nz(h.titre+' '+h.items.join(' ')).includes(w)));
+  $('helpL').innerHTML=L.length?L.map((h,i)=>`<details${words.length||i===0?' open':''}><summary>${esc(h.titre)}${all&&!fits(h)?' <small class="help-for">(autre type de rapport)</small>':''}</summary><ul>${h.items.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details>`).join('')
+    :'<p class="help-none">Rien ne correspond à la recherche.</p>'}
+function open(){$('helpQ').value='';paint();ov.hidden=false;$('helpX').focus()}
+function close(){ov.hidden=true;b.focus()}
+b.addEventListener('click',open);$('helpX').addEventListener('click',close);
+ov.addEventListener('click',e=>{if(e.target===ov)close()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!ov.hidden)close()});
+$('helpQ').addEventListener('input',paint);$('helpAll').addEventListener('change',paint);
 })();
 </script>
 <script>
