@@ -120,7 +120,11 @@ body[data-mtype="impul"] .pv-defil,body[data-mtype="sach"] .pv-defil,body[data-m
 .kindsel .typecard b{font-size:15px}
 .checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 14px}
 .checks .eq{border-bottom:1px solid var(--line)}
-@media (max-width:520px){.bar-title{flex-basis:100%}.bar-in .btn{flex:1}.bar-in #btnQuit,.bar-in #btnHelp{flex:none;padding:9px 10px}.bar-in .btn{white-space:nowrap;padding-inline:8px;font-size:13.5px}.quit-t{display:none}}
+/* Barre du haut : Déconnexion toujours en haut à droite, à côté du titre ; sur téléphone / tablette, Nouveau rapport, PDF et Aide en dessous */
+.bar-act{display:flex;gap:10px;align-items:center}
+.bar-in #btnQuit{order:3}
+@media (max-width:760px){.bar-in #btnQuit{order:1;margin-left:auto;align-self:flex-start}.bar-act{order:2;flex-basis:100%}.bar-act .btn{flex:1}.bar-act #btnHelp{flex:none}}
+@media (max-width:520px){.bar-in .btn{flex:1}.bar-in #btnQuit,.bar-in #btnHelp{flex:none;padding:9px 10px}.bar-in .btn{white-space:nowrap;padding-inline:8px;font-size:13.5px}.quit-t{display:none}}
 #btnQuit{display:inline-flex;align-items:center;justify-content:center;gap:6px}#btnQuit .pwr{width:20px;height:20px;flex:none}
 .quit-ov{position:fixed;inset:0;z-index:50;background:color-mix(in srgb,var(--fg) 55%,transparent);display:grid;place-items:center;padding:16px}
 .quit-ov[hidden]{display:none}
@@ -253,8 +257,8 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding-top:4px}
 
 <div class="bar"><div class="bar-in">
   <div class="bar-title">Rapport d'intervention<small id="barRi">RI n° —</small><small id="draftSt" class="draft-st"></small></div>
-  <button class="btn btn-ghost" id="btnReset" type="button">Nouveau rapport</button>
-  <button class="btn btn-main" id="btnPdf" type="button">Générer le PDF</button>
+  <div class="bar-act"><button class="btn btn-ghost" id="btnReset" type="button">Nouveau rapport</button>
+  <button class="btn btn-main" id="btnPdf" type="button">Générer le PDF</button></div>
   <button class="btn btn-ghost" id="btnQuit" type="button" title="Se déconnecter de la GMAO et arrêter" aria-label="Déconnexion"><svg class="pwr" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.05 6.05a8 8 0 1 0 9.9 0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M12 2.5v9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span class="quit-t"> Déconnexion</span></button>
 </div></div>
 <div class="quit-ov" id="quitOv" hidden><div class="quit-box" role="dialog" aria-modal="true" aria-labelledby="quitH">
@@ -2785,8 +2789,8 @@ const css=document.createElement('style');css.textContent=`
 .help-all{font-size:13.5px;display:flex;gap:8px;align-items:center;justify-content:flex-start}.help-all input{width:auto;flex:none;margin:0}
 .help-none{font-size:14px;color:var(--muted)}`;
 document.head.appendChild(css);
-const bar=$('btnQuit');const b=document.createElement('button');b.type='button';b.className='btn btn-ghost';b.id='btnHelp';
-b.title="Aide du rapport d'intervention";b.setAttribute('aria-label',"Aide du rapport d'intervention");b.textContent='?';bar.parentNode.insertBefore(b,bar);
+const b=document.createElement('button');b.type='button';b.className='btn btn-ghost';b.id='btnHelp';
+b.title="Aide du rapport d'intervention";b.setAttribute('aria-label',"Aide du rapport d'intervention");b.textContent='?';document.querySelector('.bar-act').appendChild(b);
 const ov=document.createElement('div');ov.className='help-ov';ov.id='helpOv';ov.hidden=true;
 ov.innerHTML=`<div class="help-p" role="dialog" aria-modal="true" aria-labelledby="helpH">
   <div class="help-h"><h2 id="helpH">Aide – rapport d'intervention</h2><button type="button" class="btn btn-line" id="helpX" aria-label="Fermer l'aide">✕</button></div>
