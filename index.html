@@ -1672,7 +1672,7 @@ function valPret(){const miss=[],warn=[],t=TYPES[type],ck=id=>$(id).checked,tv=i
   if(ck('pEmbAutreChk')&&!tv('pEmbAutre'))warn.push('Emballage « Autre » non précisé');
   const crit=[['pTemp','T° de scellage'],['pPress','Pression de scellage'],...(type==='impul'||type==='sach'?[['pTs','ts'],['pTc','tc']]:type==='defil'?[['pVit','Vitesse de scellage']]:[])].filter(([id])=>!tv(id)).map(x=>x[1]);
   if(crit.length)warn.push('Critères de soudure non renseignés : '+crit.join(', '));
-  if(!sel.size)warn.push('Aucun appareil de mesure sélectionné (thermocouple, dynamomètre)');
+  if(!sel.size)warn.push('Aucun appareil de mesure sélectionné (thermomètre, dynamomètre'+(type==='defil'?', tachymètre':'')+')');
   const exp=EQ.filter(e=>sel.has(e.id)&&status(e).k==='bad');if(exp.length)warn.push('Appareil utilisé avec certificat expiré : '+exp.map(e=>e.n).join(', '));
   if(!pads[0].used)warn.push('Signature du technicien absente');
   let h='';
@@ -2573,7 +2573,7 @@ const clear=()=>msg('');document.addEventListener('click',e=>{if(e.target.closes
 </script>
 <script>
 /* ===== Équipement de mesure =====
-   Thermosoudeuse impulsion choisie : thermomètre et dynamomètre cochés d'office (décochables).
+   Thermosoudeuse impulsion : thermomètre et dynamomètre cochés d'office ; défilement : thermomètre, dynamomètre et tachymètre (décochables).
    Les appareils cochés sont affichés ; les autres appareils enregistrés se choisissent dans un menu déroulant. */
 (()=>{
 const pick=rx=>{const c=EQ.filter(e=>rx.test(e.n));return c.find(e=>status(e).k!=='bad')||c[0]};
@@ -2587,12 +2587,21 @@ renderEq=function(){re.apply(this,arguments);const on=EQ.filter(e=>sel.has(e.id)
 $('eqList').addEventListener('change',ev=>{
   if(ev.target.id==='eqAdd'){const id=ev.target.value;if(!id)return;sel.add(id);renderEq();scheduleDraft();const e=EQ.find(x=>x.id===id);toast(`${e?e.n:'Appareil'} ajouté`);return}
   if(ev.target.dataset.eq&&!ev.target.checked){renderEq();scheduleDraft()}});
+/* Appareils cochés d'office selon le type de machine (décochables) */
+const DEF={impul:[/thermom|thermocouple/i,/dynamom/i],defil:[/thermom|thermocouple/i,/dynamom/i,/tachym/i]};
+/* Changement de type : un appareil coché d'office qui ne sert pas au nouveau type est décoché (ex. tachymètre en impulsion). */
+let AUTOQ=new Set();
+function auto(quiet){if(!DEF[type])return;const R=DEF[type],want=R.map(pick).filter(Boolean);
+  const drop=[...AUTOQ].filter(id=>sel.has(id)&&!want.some(e=>e.id===id));drop.forEach(id=>sel.delete(id));AUTOQ=new Set([...AUTOQ].filter(id=>!drop.includes(id)));
+  const add=want.filter(e=>!sel.has(e.id));if(!add.length){if(drop.length){renderEq();scheduleDraft()}return}
+  add.forEach(e=>{sel.add(e.id);AUTOQ.add(e.id)});renderEq();scheduleDraft();if(!quiet)toast(add.map(e=>e.n).join(', ').replace(/, ([^,]*)$/,' et $1')+(add.length>1?' cochés':' coché'))}
 let before=null;
 $('typeSel').addEventListener('click',()=>{before=type},true);
-$('typeSel').addEventListener('click',ev=>{if(!ev.target.closest('[data-type="impul"]'))return;const was=before;
-  setTimeout(()=>{if(type!=='impul'||was==='impul')return;
-    const add=[pick(/thermom|thermocouple/i),pick(/dynamom/i)].filter(e=>e&&!sel.has(e.id));if(!add.length)return;
-    add.forEach(e=>sel.add(e.id));renderEq();scheduleDraft();toast(add.map(e=>e.n).join(' et ')+' cochés')},0)});
+$('typeSel').addEventListener('click',ev=>{if(!ev.target.closest('[data-type]'))return;const was=before;
+  setTimeout(()=>{if(was===type)return;auto(false)},0)});
+/* Nouveau rapport (défilement par défaut) et premier rapport de l'appareil : mêmes appareils cochés d'office */
+{const nr=window.newReport;window.newReport=function(){nr.apply(this,arguments);AUTOQ=new Set();setTimeout(()=>auto(true),0)}}
+setTimeout(()=>{if(!sel.size)auto(true)},0);
 renderEq();
 })();
 </script>
@@ -2721,7 +2730,7 @@ const H=[
  {id:'mes',t:SOUD,k:'int',titre:'Mesures, emballages et appareils de mesure',items:[
   "Plusieurs emballages possibles, chacun avec sa consigne, ses mesures et son n° de lot (imprimé seulement s'il est rempli ; la validation propose de l'ajouter).",
   "Relevés non applicables : case « N/A » en tête de la rubrique. Les cases sont grisées et affichent N/A ; les valeurs saisies reviennent si on décoche.",
-  "Appareils de mesure : cocher ceux utilisés, les autres sont dans le menu déroulant. En impulsion, thermomètre et dynamomètre sont cochés d'office.",
+  "Appareils de mesure : cocher ceux utilisés, les autres sont dans le menu déroulant. En impulsion, thermomètre et dynamomètre sont cochés d'office ; en défilement, thermomètre, dynamomètre et tachymètre.",
   "Une alerte prévient dès 1 mois avant l'échéance du certificat d'un appareil, en rouge une fois expiré."]},
  {id:'notes',t:SOUD,k:'int',titre:'Remplir depuis ses notes manuscrites',items:[
   "Choisir d'abord le client : la lecture ne le modifie jamais.",
