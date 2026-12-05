@@ -1240,6 +1240,11 @@ function markAuto(){document.querySelectorAll('.auto').forEach(e=>e.classList.re
 document.addEventListener('input',ev=>{if(ev.target.id&&AUTO.delete(ev.target.id))ev.target.classList.remove('auto')});
 document.addEventListener('change',ev=>{if(ev.target.id&&AUTO.delete(ev.target.id))ev.target.classList.remove('auto')});
 document.addEventListener('click',ev=>{const c=ev.target.closest('.chip');if(c&&AUTO.delete('k:'+c.dataset.k)){const r=c.closest('.row');r&&r.classList.remove('auto')}});
+/* Champ ou ligne en orange (lu dans les notes manuscrites) : un appui dedans vaut contrôle, l'orange disparaît */
+document.addEventListener('pointerdown',ev=>{const a=ev.target.closest('.auto');if(!a)return;let k=a.id;
+  if(a.classList.contains('row')){const c=a.querySelector('.chip[data-k]');k=c&&'k:'+c.dataset.k}
+  if(!k||!AUTO.delete(k))return;a.classList.remove('auto');scheduleDraft();
+  if(!document.querySelector('.auto'))toast('Tous les champs lus dans les notes sont contrôlés')},true);
 (async()=>{try{ocrSample=window.claude?.use?await window.claude.use('sample'):null;
   if(!ocrSample)return;const lim=await ocrSample.limits().catch(()=>null);if(!lim||!lim.images)return;
   $('ocrIn').dataset.max=Math.min(5,lim.images.maxCount||5)}catch(e){}})();
@@ -1880,8 +1885,20 @@ function donnees(r){const d={...r.data,DOCS:(r.data.DOCS||[]).map(x=>({name:x.na
   if(s.length>4e6){d.DOCS=d.DOCS.map(x=>({name:x.name,size:x.size,img:x.img}));d.documents_omis=true;s=JSON.stringify(d)}
   if(s.length>4e6){d.PHOTOS=(d.PHOTOS||[]).map(p=>({cap:p.cap}));d.photos_omises=true}
   return d}
+/* N° de rapport réservé par la GMAO (fonction reserver_numero_rapport, migration 0055) : deux demandes, même
+   simultanées, reçoivent deux n° différents. « absente » = GMAO pas encore à jour : calcul d'après les rapports, sans réservation. */
+function maxLocal(year,pre){const re=new RegExp('^\\s*'+year+'\\s*-\\s*'+pre+'\\s*(\\d+)\\s*$','i');let max=0;
+  HIST.forEach(h=>{const m=re.exec(h.ri||'');if(m)max=Math.max(max,+m[1])});return max}
+async function reserverNumero(t,year,pre,auMoins){
+  const r=await fetch(G.url+'/rest/v1/rpc/reserver_numero_rapport',{method:'POST',headers:{...H(t),'Content-Type':'application/json'},
+    body:JSON.stringify({_annee:+year,_prefixe:pre,_au_moins:auMoins||0})}).catch(()=>null);
+  if(!r)return{};if(r.ok){const n=await r.json().catch(()=>null);return typeof n==='string'&&n?{numero:n}:{}}
+  return r.status===404?{absente:true}:{}}
+window.__reserverNumero=async(year,pre,auMoins)=>{const t=await token().catch(()=>null);if(!t)return{session:false};return reserverNumero(t,year,pre,auMoins)};
+window.__maxLocal=maxLocal;
 const isProvRec=r=>!!(r.data&&r.data.f&&r.data.f.riProv)||/provisoire/i.test(r.ri||'');
 async function nextNumero(t,r){const pret=r.data&&r.data.kind==='pret',year=(/^(\d{4})/.exec(r.ri||'')||[])[1]||String((r.dateInt||'').slice(0,4)||new Date().getFullYear()),pre=pret?'SP':'S';
+  const rs=await reserverNumero(t,year,pre,maxLocal(year,pre));if(rs.numero)return rs.numero;if(!rs.absente)return '';
   const q=await fetch(`${G.url}/rest/v1/rapports_intervention?select=numero,provisoire&provisoire=eq.false&numero=ilike.${year}-${pre}*`,{headers:H(t)});
   if(!q.ok)return '';const rows=await q.json(),re=new RegExp('^\\s*'+year+'\\s*-\\s*'+pre+'\\s*(\\d+)\\s*$','i');let max=0;
   rows.forEach(x=>{const m=re.exec(x.numero||'');if(m)max=Math.max(max,+m[1])});return max?`${year}-${pre}${max+1}`:''}
@@ -2506,31 +2523,30 @@ document.addEventListener('input',ev=>{const b=ev.target.dataset&&ev.target.data
 </script>
 <script>
 /* ===== N° de rapport demandé à la GMAO (thermosoudeuses, rapports de prêt) =====
-   Un appui dans le champ vide, ou sur « Demander le n° à la GMAO », donne le n° suivant de l'année :
-   plus grand n° AAAA-Snnn (ou AAAA-SPnnn en prêt) des rapports définitifs de la GMAO et de cet appareil, + 1.
-   Sans réseau ou sans session GMAO : message clair, et le rapport peut rester « provisoire ». */
+   Seulement sur le bouton « Demander le n° à la GMAO » : la GMAO réserve le n° suivant de l'année (AAAA-Snnn, ou AAAA-SPnnn en prêt),
+   jamais donné deux fois, même à deux techniciens en même temps. Un n° réservé puis abandonné laisse un trou dans la suite,
+   d'où l'absence de demande automatique. Sans réseau ou sans session GMAO : message clair, et le rapport peut rester « provisoire ». */
 (()=>{let busy=false;const r=$('ri'),msg=t=>{$('riMsg').textContent=t};
-async function ask(auto){if(busy||type==='bac')return;
-  if(auto&&(r.value.trim()||isProv()||(typeof CUR!=='undefined'&&CUR)))return;
+async function ask(){if(busy||type==='bac')return;
   if(!navigator.onLine){msg('Pas de réseau : cochez « rapport provisoire », la GMAO donnera le n° à l\'envoi.');return}
   const A=window.__gmaoApi;
   if(!A||!A.connected()){msg('Pas connecté à la GMAO : connectez-vous dans l\'encadré « Envoi à la GMAO » (Rapports enregistrés), ou ouvrez le rapport depuis la GMAO.');return}
+  const prev=r.value.trim();
+  if(prev&&!isProv()&&!confirm(`Remplacer le n° ${prev} par un nouveau n° réservé dans la GMAO ?`))return;
   busy=true;$('riAsk').disabled=true;msg('Demande du n° à la GMAO…');
-  try{const pret=typeof isPret==='function'&&isPret(),pre=pret?'SP':'S',year=provYear();
-    const rows=await window.gmaoGet(`rapports_intervention?select=numero&provisoire=eq.false&numero=ilike.${year}-${pre}*`).catch(()=>null);
-    if(!Array.isArray(rows)){msg('La GMAO n\'a pas répondu (session expirée ?). Reconnectez-vous dans « Envoi à la GMAO », ou cochez « rapport provisoire ».');return}
-    const re=new RegExp('^\\s*'+year+'\\s*-\\s*'+pre+'\\s*(\\d+)\\s*$','i');let max=0;
-    [...rows.map(x=>x.numero),...HIST.map(h=>h.ri)].forEach(n=>{const m=re.exec(n||'');if(m)max=Math.max(max,+m[1])});
-    if(!max){msg(`Aucun rapport ${year}-${pre} dans la GMAO : saisissez le premier n° à la main.`);return}
-    const n=`${year}-${pre}${max+1}`;
-    if(auto&&(r.value.trim()||isProv()))return;
+  try{const pret=typeof isPret==='function'&&isPret(),pre=pret?'SP':'S',year=provYear(),loc=window.__maxLocal(year,pre);
+    const rs=await window.__reserverNumero(year,pre,loc);let n=rs.numero,txt=n?`N° ${n} réservé dans la GMAO : il ne sera donné à personne d'autre.`:'';
+    if(!n&&rs.absente){const rows=await window.gmaoGet(`rapports_intervention?select=numero&provisoire=eq.false&numero=ilike.${year}-${pre}*`).catch(()=>null);
+      if(Array.isArray(rows)){const re=new RegExp('^\\s*'+year+'\\s*-\\s*'+pre+'\\s*(\\d+)\\s*$','i');let max=loc;
+        rows.forEach(x=>{const m=re.exec(x.numero||'');if(m)max=Math.max(max,+m[1])});
+        if(!max){msg(`Aucun rapport ${year}-${pre} dans la GMAO : saisissez le premier n° à la main.`);return}
+        n=`${year}-${pre}${max+1}`;txt=`N° ${n} : suite du dernier n° connu (la GMAO ne réserve pas encore les n°).`}}
+    if(!n){msg(rs.session===false?'Connexion à la GMAO expirée : reconnectez-vous dans « Envoi à la GMAO », ou cochez « rapport provisoire ».':'La GMAO n\'a pas répondu. Réessayez, ou cochez « rapport provisoire ».');return}
     if(isProv()){riSaved=n;$('riProv').checked=false;$('riProv').dispatchEvent(new Event('change',{bubbles:true}))}
-    const prev=r.value.trim();r.value=n;r.dispatchEvent(new Event('input',{bubbles:true}));scheduleDraft();
-    msg(`N° ${n} : suite du ${year}-${pre}${max}, dernier n° connu de la GMAO et de cet appareil.`);
-    toast(`N° de rapport ${n}`+(prev&&prev!==n?` (remplace ${prev})`:''))}
+    r.value=n;r.dispatchEvent(new Event('input',{bubbles:true}));scheduleDraft();msg(txt);
+    toast(`N° de rapport ${n}`+(prev&&!isProv()&&prev!==n&&!/provisoire/i.test(prev)?` (remplace ${prev})`:''))}
   finally{busy=false;$('riAsk').disabled=false}}
-$('riAsk').addEventListener('click',()=>ask(false));
-r.addEventListener('focus',()=>ask(true));
+$('riAsk').addEventListener('click',ask);
 const clear=()=>msg('');document.addEventListener('click',e=>{if(e.target.closest('#typeSel [data-type],#kindSel [data-kind]'))setTimeout(clear,0)});
 {const nr=window.newReport;window.newReport=function(){nr.apply(this,arguments);clear()}}
 })();

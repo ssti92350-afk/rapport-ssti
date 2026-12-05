@@ -29,9 +29,8 @@ for(;;){const r=await fetch(api.url+'/rest/v1/rapports_intervention?select=numer
 if(id!==request||CUR||$('ri').value!==previous)return;let max=0;const re=new RegExp('^\\s*'+year+'\\s*-\\s*'+prefix+'\\s*(\\d+)\\s*$','i');
 rows.concat(HIST.map(r=>({numero:r.ri,provisoire:r.data?.f?.riProv})),machines.filter((_,i)=>i!==active).map(m=>({numero:m.f.ri,provisoire:m.f.riProv}))).forEach(r=>{if(r.provisoire)return;const m=re.exec(r.numero||'');if(m)max=Math.max(max,Number(m[1]));});
 if(!max){toast('Aucun rapport numéroté pour cette année : saisissez le premier numéro.');return;}
-const num=year+'-'+prefix+(max+1);if(!previous||force){if(previous&&previous!==num&&!confirm('Remplacer '+previous+' par le numéro proposé '+num+' ?'))return;$('ri').value=num;$('ri').dispatchEvent(new Event('input',{bubbles:true}));capture();paint();scheduleDraft();}}
+let num=year+'-'+prefix+(max+1);if(window.__reserverNumero){const rs=await window.__reserverNumero(year,prefix,max);if(id!==request||CUR||$('ri').value!==previous)return;if(rs.numero)num=rs.numero;else if(!rs.absente){toast('Numéro non réservé : la GMAO n\'a pas répondu.');return;}}if(!previous||force){if(previous&&previous!==num&&!confirm('Remplacer '+previous+' par le numéro proposé '+num+' ?'))return;$('ri').value=num;$('ri').dispatchEvent(new Event('input',{bubbles:true}));capture();paint();scheduleDraft();}}
 catch(e){toast('Numéro suivant indisponible : vérifiez la connexion à la GMAO.');}}
-$('ri').addEventListener('focus',()=>suggest(true));
 $('multiPdf').onclick=async()=>{capture();batch=true;select(0);await suggest();valReport();};
 const validate=$('valGo').onclick;
 $('valGo').onclick=async function(){if(!isProv()&&!$('ri').value.trim()){toast('Saisissez ou proposez un numéro de rapport.');return;}await validate.call(this);capture();paint();
