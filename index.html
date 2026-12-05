@@ -311,6 +311,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding-top:4px}
         <button type="button" class="cli-btn" id="cliBtn" aria-label="Choisir un client de la GMAO" title="Choisir un client de la GMAO">▾</button>
         <div class="cli-list" id="cliList" role="listbox" hidden></div></div>
       <span class="cli-src" id="cliSrc"></span></div>
+    <div class="mach-sug int-only" id="cliMach" style="grid-column:1/-1" hidden></div>
     <div class="f"><label for="contact">Contact</label><input id="contact" placeholder="M. …"></div>
     <div class="f"><label for="adresse">Adresse</label><input id="adresse"></div>
     <div class="f"><label for="cpville">Code postal / Ville</label><input id="cpville" placeholder="18100 VIERZON"></div>
@@ -2075,7 +2076,7 @@ snList.addEventListener('click',e=>{const it=e.target.closest('.cli-it');if(it)u
 document.addEventListener('click',e=>{if(e.target.closest('#kindSel [data-kind],#typeSel [data-type]'))setTimeout(render,0);if(!e.target.closest('#sn,#snList'))closeSn()});
 addEventListener('online',()=>refresh(true));
 render();setTimeout(()=>refresh(false),4000);setInterval(()=>refresh(false),6e5);
-window.__gmaoMachines={refresh,render,list:()=>M};
+window.__gmaoMachines={refresh,render,list:()=>M,use:m=>use(m,false)};
 })();
 </script>
 <script>
@@ -2579,6 +2580,38 @@ renderEq();
 <script>
 /* Client : la saisie relance la lecture des clients de la GMAO si la liste n'est pas encore sur l'appareil */
 $('client').addEventListener('input',()=>{const G=window.__gmaoClients;if(G&&!G.list().length&&navigator.onLine)G.refresh(true)});
+</script>
+<script>
+/* ===== Client choisi : ses machines de la GMAO tout de suite sous le client =====
+   Une seule machine (avec n° de série) : informations machine et type de machine remplis d'office.
+   Plusieurs : liste à toucher sous le client (remplit fabricant, modèle, n° de série et type).
+   Rien n'est remplacé si un n° de série est déjà saisi, ni sur un rapport rappelé ou un rapport de prêt. */
+(()=>{const box=$('cliMach'),G=()=>window.__gmaoMachines;let last='',tries=0;
+const nz=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim();
+const off=()=>(typeof kind!=='undefined'&&kind==='pret')||(typeof CUR!=='undefined'&&CUR);
+function machines(){const cn=nz($('client').value);if(!cn||!G())return[];const seen=new Set();
+  return G().list().filter(m=>!m.pret&&nz(m.organisation)===cn).filter(m=>{const k=nz(m.numero_serie)||'mod:'+nz(m.modele);if(seen.has(k))return false;seen.add(k);return true})}
+function paint(list){if(!list.length||off()){box.hidden=true;return}const cur=nz($('sn').value);
+  box.innerHTML=`<div class="ms-h"><b>${list.length} machine${list.length>1?'s':''} de ce client dans la GMAO</b><span>Touchez la machine de l'intervention : informations machine et type remplis</span></div>
+    <div class="ms-l">${list.slice(0,24).map(m=>`<button type="button" class="mach-chip" data-cm="${G().list().indexOf(m)}" aria-pressed="${!!m.numero_serie&&nz(m.numero_serie)===cur}"><b>${esc(m.modele||'Modèle ?')}${m.numero_serie?' · sn° '+esc(m.numero_serie):''}</b><span>${esc(m.numero_serie?(m.source||''):'modèle connu, n° de série à saisir')}</span></button>`).join('')}</div>`;
+  box.hidden=false}
+function check(){if(off()){box.hidden=true;return}const cn=nz($('client').value);
+  if(!G()||!G().list().length){if(cn&&tries++<3&&G()){G().refresh(true).then(check)}return}
+  const list=machines();paint(list);if(!cn||cn===last)return;last=cn;
+  const withSn=list.filter(m=>m.numero_serie);
+  if($('sn').value.trim()||list.length===0)return;
+  if(withSn.length===1&&list.length===1){G().use(withSn[0]);toast(`Machine de ${$('client').value} : ${withSn[0].modele||''} sn° ${withSn[0].numero_serie} remplie`);paint(machines())}
+  else if(list.length>1)toast(`${list.length} machines pour ce client : touchez celle de l'intervention sous le client`)}
+box.addEventListener('click',e=>{const b=e.target.closest('[data-cm]');if(!b)return;const m=G().list()[+b.dataset.cm];if(!m)return;
+  if($('sn').value.trim()&&m.numero_serie&&nz($('sn').value)!==nz(m.numero_serie)&&!confirm(`Remplacer la machine sn° ${$('sn').value.trim()} par ${m.modele||''} sn° ${m.numero_serie} ?`))return;
+  G().use(m);paint(machines())});
+$('client').addEventListener('change',()=>setTimeout(check,0));
+$('client').addEventListener('input',()=>{tries=0;if(!$('client').value.trim()){last='';box.hidden=true}});
+$('sn').addEventListener('change',()=>{if(!box.hidden)paint(machines())});
+document.addEventListener('click',e=>{if(e.target.closest('#kindSel [data-kind]'))setTimeout(check,0)});
+{const nr=window.newReport;window.newReport=function(){nr.apply(this,arguments);last='';box.hidden=true}}
+{const ad=applyDraft;applyDraft=function(d){ad(d);last=nz($('client').value);setTimeout(()=>paint(off()?[]:machines()),60)}}
+})();
 </script>
 <script>
 /* Fonctionnement hors connexion : met l'application en cache après la première ouverture */
