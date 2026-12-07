@@ -2018,7 +2018,7 @@ addEventListener('online',()=>soon(800));
 setInterval(()=>{if(pending().length)syncNow(false)},120000);
 render();setTimeout(()=>{IN_FRAME&&!S?askParent().then(()=>soon(300)):soon(300)},2500);
 window.__gmaoSync={syncNow,pending,uuidFor,state:()=>({S,SY,lastErr,IN_FRAME})};
-window.__gmaoApi={url:G.url,key:G.key,token,connected:()=>!!S||IN_FRAME,logout,inFrame:IN_FRAME};
+window.__gmaoApi={url:G.url,key:G.key,token,connected:()=>!!S||IN_FRAME,logout,inFrame:IN_FRAME,dev:DEV};
 })();
 </script>
 <script>
@@ -2982,8 +2982,7 @@ let armed=false;
 $('xferIn').onclick=function(){const d=draftData();
   if(draftHasContent(d)&&!armed){armed=true;this.textContent='Confirmer : le rapport en cours sera mis de côté';setTimeout(()=>{armed=false;$('xferIn').textContent='📥 Reprendre un rapport reçu'},5000);return}
   armed=false;this.textContent='📥 Reprendre un rapport reçu';fin.click()};
-fin.addEventListener('change',async()=>{const f=fin.files[0];fin.value='';if(!f)return;
-  try{const pack=JSON.parse(await f.text());if(!pack||pack.ssti!=='rapport-en-cours'||!pack.draft)throw new Error('ce fichier n\'est pas un rapport SSTI en cours');
+async function reprendre(pack){if(!pack||pack.ssti!=='rapport-en-cours'||!pack.draft)throw new Error('ce fichier n\'est pas un rapport SSTI en cours');
     const d={...pack.draft,DOCS:docsIn(pack.draft.DOCS)};
     if(pack.hist&&pack.hist.id){const h={...pack.hist,data:{...pack.hist.data,DOCS:docsIn(pack.hist.data&&pack.hist.data.DOCS)}},old=HIST.find(x=>x.id===h.id);
       if(!old||old.updatedAt<=h.updatedAt){await idbDo('readwrite',st=>st.put(h,h.id),'h');await loadHist()}
@@ -2993,7 +2992,70 @@ fin.addEventListener('change',async()=>{const f=fin.files[0];fin.value='';if(!f)
     if(draftHasContent(draftData()))window.newReport();
     applyDraft(d);scheduleDraft();window.scrollTo({top:0,behavior:'smooth'});
     toast(`Rapport repris${d.f&&d.f.client?' : '+d.f.client:''} – vous pouvez continuer la saisie`)}
-  catch(e){toast('Reprise impossible : '+((e&&e.message)||'fichier illisible'))}});
+fin.addEventListener('change',async()=>{const f=fin.files[0];fin.value='';if(!f)return;
+  try{await reprendre(JSON.parse(await f.text()))}catch(e){toast('Reprise impossible : '+((e&&e.message)||'fichier illisible'))}});
+window.__xfer={pack:async d=>{let hist=null,gid=null;
+    if(d.cur&&d.cur.id){const r=HIST.find(x=>x.id===d.cur.id);if(r){hist={...r,data:{...r.data,DOCS:docsOut(r.data&&r.data.DOCS)}};try{gid=await window.__gmaoSync.uuidFor(r.id)}catch(e){}}}
+    return{ssti:'rapport-en-cours',v:1,at:Date.now(),draft:{...d,DOCS:docsOut(d.DOCS)},hist,gid}},reprendre,box};
+})();
+</script>
+<script>
+/* ===== Rapports en cours synchronisés par la GMAO entre les appareils d'un même compte =====
+   Le rapport en cours est envoyé automatiquement (quelques secondes après chaque modification, dès qu'il y a internet et une
+   session GMAO) dans l'espace privé du technicien (bucket « brouillons-rapport » + table brouillons_rapport, migration 0064).
+   Sur l'autre appareil, l'encadré « 📲 » liste les rapports en cours des autres appareils : « Reprendre ici » l'ouvre
+   (le rapport en cours est mis de côté). Le rapport validé est retiré de la liste. Hors connexion : envoi au retour du réseau. */
+(()=>{const A=window.__gmaoApi,X=window.__xfer;if(!A||!X)return;
+const NOM=/Mobi|Android|iPhone|iPad|Tablet/i.test(navigator.userAgent)?(/iPad|Tablet/i.test(navigator.userAgent)||(/Android/i.test(navigator.userAgent)&&!/Mobi/i.test(navigator.userAgent))?'Tablette':'Téléphone'):'Ordinateur';
+const LSK='ssti_brouillon_envoye';let envoye={};try{envoye=JSON.parse(localStorage.getItem(LSK)||'{}')}catch(e){}
+let indispo=false,busy=false,liste=[],etat='';const valide={};
+const uid=t=>{try{return JSON.parse(atob(t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).sub}catch(e){return null}};
+const H=t=>({apikey:A.key,Authorization:'Bearer '+t});
+/* Clé du rapport en cours, gardée avec le rapport (aussi quand il est mis de côté ou repris ailleurs) */
+let DID=null;const nouv=()=>'b'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+{const dd=draftData;draftData=function(){const d=dd();if(!DID)DID=nouv();return{...d,did:DID}}}
+{const ad=applyDraft;applyDraft=function(d){ad(d);DID=(d&&d.did)||null;peindre()}}
+{const nr=window.newReport;window.newReport=function(){nr.apply(this,arguments);DID=nouv();scheduleDraft()}}
+/* Rapport réellement commencé (les cases cochées d'office d'un rapport neuf ne comptent pas) */
+const commence=d=>{const f=d.f||{};return !!(f.client||f.ri||f.sn||f.modele||(d.PHOTOS||[]).length||(d.DOCS||[]).length||(d.sigs||[]).some(Boolean))};
+async function envoyer(force){if(busy||indispo||!navigator.onLine)return;const d=draftData();if(!commence(d))return;
+  if(!force&&(envoye[d.did]===d.savedAt||(valide[d.did]&&d.savedAt<=valide[d.did])))return;const t=await A.token().catch(()=>null);if(!t)return;const u=uid(t);if(!u)return;
+  busy=true;try{const pack=await X.pack(d),body=JSON.stringify(pack);
+    const r=await fetch(`${A.url}/storage/v1/object/brouillons-rapport/${u}/${d.did}.json`,{method:'POST',headers:{...H(t),'Content-Type':'application/json','x-upsert':'true','cache-control':'no-cache'},body});
+    if(!r.ok){if(r.status===404||r.status===400&&/bucket/i.test(await r.text().catch(()=>'')))indispo=true;etat='Synchronisation entre appareils pas encore activée dans la GMAO (migration 0064 à appliquer).';peindre();return}
+    const f=d.f||{};const r2=await fetch(`${A.url}/rest/v1/brouillons_rapport?on_conflict=user_id,cle`,{method:'POST',headers:{...H(t),'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'},
+      body:JSON.stringify({cle:d.did,appareil:A.dev,appareil_nom:NOM,client:f.client||null,numero:riVal()||f.ri||null,machine:[f.modele,f.sn?'sn°'+f.sn:''].filter(Boolean).join(' ')||null,type_rapport:(TYPES[d.type]||{}).nom||null,taille:body.length,maj:new Date().toISOString()})});
+    if(r2.status===404){indispo=true;etat='Synchronisation entre appareils pas encore activée dans la GMAO (migration 0064 à appliquer).';peindre();return}
+    if(r2.ok){envoye[d.did]=d.savedAt;localStorage.setItem(LSK,JSON.stringify(envoye));etat=`Rapport en cours disponible sur vos autres appareils (envoyé à ${hhmm(Date.now())}).`;peindre()}}
+  catch(e){}finally{busy=false}}
+async function charger(){if(indispo||!navigator.onLine)return;const t=await A.token().catch(()=>null);if(!t)return;
+  const r=await fetch(`${A.url}/rest/v1/brouillons_rapport?select=cle,appareil,appareil_nom,client,numero,machine,type_rapport,maj&order=maj.desc&limit=20`,{headers:H(t)}).catch(()=>null);
+  if(!r)return;if(r.status===404){indispo=true;etat='Synchronisation entre appareils pas encore activée dans la GMAO (migration 0064 à appliquer).';peindre();return}
+  if(r.ok){liste=await r.json();peindre()}}
+async function supprimer(cle){const t=await A.token().catch(()=>null);if(!t)return;const u=uid(t);
+  await fetch(`${A.url}/storage/v1/object/brouillons-rapport/${u}/${cle}.json`,{method:'DELETE',headers:H(t)}).catch(()=>{});
+  await fetch(`${A.url}/rest/v1/brouillons_rapport?cle=eq.${encodeURIComponent(cle)}`,{method:'DELETE',headers:H(t)}).catch(()=>{});
+  delete envoye[cle];localStorage.setItem(LSK,JSON.stringify(envoye));liste=liste.filter(x=>x.cle!==cle);peindre()}
+const depuis=iso=>{const m=Math.round((Date.now()-Date.parse(iso))/60000);return m<1?'à l\'instant':m<60?`il y a ${m} min`:m<1440?`il y a ${Math.round(m/60)} h`:`le ${new Date(iso).toLocaleDateString('fr-FR')}`};
+const zone=document.createElement('div');zone.id='xferSync';X.box.appendChild(zone);
+function peindre(){const autres=liste.filter(x=>x.appareil!==A.dev);
+  zone.innerHTML=(etat?`<p class="gb-p">${esc(etat)}</p>`:(A.connected()?'<p class="gb-p">Connecté à la GMAO : le rapport en cours passe tout seul sur vos autres appareils (même compte).</p>':'<p class="gb-p">Connectez-vous à la GMAO (encadré « Envoi à la GMAO ») pour que le rapport en cours passe tout seul sur vos autres appareils.</p>'))+
+    (autres.length?`<div class="subh">Rapports en cours sur vos autres appareils</div><div class="att-l">${autres.map(x=>`<div class="att-i"><span><b>${esc(x.numero||'Sans numéro')}</b> · ${esc(x.client||'Client non renseigné')}${x.machine?' · '+esc(x.machine):''}<br><span class="meta">${x.cle===DID?'<b>version plus récente du rapport ouvert</b> · ':''}${esc(x.appareil_nom||'Autre appareil')} · modifié ${esc(depuis(x.maj))}${x.type_rapport?' · '+esc(x.type_rapport):''}</span></span><span><button type="button" class="btn btn-main-in" data-brep="${esc(x.cle)}">Reprendre ici</button> <button type="button" class="link" data-bdel="${esc(x.cle)}">Retirer</button></span></div>`).join('')}</div>`:'')}
+zone.addEventListener('click',async ev=>{const rp=ev.target.closest('[data-brep]'),dl=ev.target.closest('[data-bdel]');
+  if(dl){if(!dl.dataset.armed){dl.dataset.armed=1;dl.textContent='Confirmer le retrait';setTimeout(()=>{if(dl.isConnected){delete dl.dataset.armed;dl.textContent='Retirer'}},4000);return}supprimer(dl.dataset.bdel);return}
+  if(!rp)return;const cle=rp.dataset.brep;
+  if(draftHasContent(draftData())&&!rp.dataset.armed){rp.dataset.armed=1;rp.textContent='Confirmer : le rapport en cours sera mis de côté';setTimeout(()=>{if(rp.isConnected){delete rp.dataset.armed;rp.textContent='Reprendre ici'}},5000);return}
+  rp.disabled=true;rp.textContent='Chargement…';
+  try{const t=await A.token();const u=uid(t);const r=await fetch(`${A.url}/storage/v1/object/authenticated/brouillons-rapport/${u}/${cle}.json`,{headers:H(t),cache:'no-store'});
+    if(!r.ok)throw new Error('rapport introuvable ('+r.status+')');const pack=await r.json();await X.reprendre(pack);
+    const d=draftData();envoye[d.did]=d.savedAt;localStorage.setItem(LSK,JSON.stringify(envoye));charger()}
+  catch(e){toast('Reprise impossible : '+((e&&e.message)||'erreur'));rp.disabled=false;rp.textContent='Reprendre ici'}});
+/* Rapport validé : il n'est plus « en cours » */
+{const sh=saveHist;saveHist=async function(){const r=await sh.apply(this,arguments);if(VALID&&DID){const c=DID;valide[c]=Date.now()+5000;setTimeout(()=>supprimer(c),1500)}return r}}
+setInterval(()=>envoyer(false),15000);setInterval(charger,60000);
+addEventListener('online',()=>{setTimeout(()=>envoyer(false),2000);setTimeout(charger,3000)});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')charger();else envoyer(false)});
+setTimeout(()=>{charger();envoyer(false)},4000);peindre();
 })();
 </script>
 <script>
