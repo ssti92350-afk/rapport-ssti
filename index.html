@@ -1940,7 +1940,9 @@ async function login(email,pw){const r=await fetch(G.url+'/auth/v1/token?grant_t
 function logout(){if(S&&S.access_token&&!IN_FRAME)fetch(G.url+'/auth/v1/logout',{method:'POST',headers:H(S.access_token)}).catch(()=>{});S=null;LS('ssti_gmao_sess',null);render()}
 
 /* Données */
-async function uuidFor(id){const b=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('ssti-rapport|'+DEV+'|'+id))).slice(0,16);
+async function uuidFor(id){/* rapport repris d'un autre appareil : même fiche GMAO que sur l'appareil d'origine */
+  try{const ov=JSON.parse(localStorage.getItem('ssti_uuid_map')||'{}');if(ov[id])return ov[id]}catch(e){}
+  const b=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('ssti-rapport|'+DEV+'|'+id))).slice(0,16);
   b[6]=(b[6]&0x0f)|0x40;b[8]=(b[8]&0x3f)|0x80;const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');
   return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`}
 window.gmaoGet=async p=>{if(!navigator.onLine)return null;const t=await token().catch(()=>null);if(!t)return null;const r=await fetch(G.url+'/rest/v1/'+p,{headers:H(t)}).catch(()=>null);return r&&r.ok?r.json():null};
@@ -2943,6 +2945,55 @@ sels.forEach(el=>{el.classList.add('fold');el.setAttribute('aria-label',el.id===
 document.addEventListener('click',ev=>{const c=ev.target.closest('.typesel .typecard');if(!c)return;const el=c.closest('.typesel');
   if(el.classList.contains('fold')&&c.getAttribute('aria-pressed')==='true'){ev.preventDefault();ev.stopImmediatePropagation();el.classList.remove('fold');c.setAttribute('aria-expanded','true');return}
   if(!el.classList.contains('fold'))setTimeout(()=>{el.classList.add('fold');el.querySelectorAll('.typecard').forEach(x=>x.removeAttribute('aria-expanded'))},0)},true);
+})();
+</script>
+<script>
+/* ===== Continuer la saisie sur un autre appareil (ex. téléphone → ordinateur) =====
+   « Envoyer » crée un fichier « … .ssti.json » avec tout le rapport en cours (champs, choix, mesures, photos, documents,
+   signatures) et ouvre le partage du téléphone (e-mail à soi-même, WhatsApp, Drive, Quick Share…) ; sur ordinateur, il est téléchargé.
+   « Reprendre » ouvre ce fichier sur l'autre appareil ; le rapport en cours y est mis de côté (récupérable).
+   Un rapport déjà validé et modifié garde la même fiche dans la GMAO (pas de doublon). Aucun serveur : marche hors connexion. */
+(()=>{
+const b64=u=>{let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode(...u.subarray(i,i+0x8000));return btoa(s)};
+const unb64=t=>{const s=atob(t),o=new Uint8Array(s.length);for(let i=0;i<s.length;i++)o[i]=s.charCodeAt(i);return o};
+const docsOut=a=>(a||[]).map(x=>x&&x.bytes?{...x,bytes:undefined,b64:b64(x.bytes instanceof Uint8Array?x.bytes:new Uint8Array(x.bytes))}:x);
+const docsIn=a=>(a||[]).map(x=>x&&x.b64?{...x,b64:undefined,bytes:unb64(x.b64)}:x);
+const box=document.createElement('div');box.className='gmao-box';box.id='xferBox';
+box.innerHTML=`<div class="gb-h"><b>📲 Continuer sur un autre appareil</b></div>
+  <p class="gb-p">Commencé sur le téléphone, terminé sur l'ordinateur (ou l'inverse) : « Envoyer » crée un fichier avec tout le rapport en cours (photos et signatures comprises) à s'envoyer par e-mail, WhatsApp, Drive… ; sur l'autre appareil, ouvrez le rapport puis « Reprendre ».</p>
+  <div class="gb-a"><button type="button" class="btn btn-main-in" id="xferOut">📤 Envoyer le rapport en cours</button><button type="button" class="btn btn-line" id="xferIn">📥 Reprendre un rapport reçu</button></div>`;
+($('gmaoBox')||$('histDet')).after(box);
+const fin=document.createElement('input');fin.type='file';fin.accept='.json,.ssti,application/json';fin.hidden=true;document.body.appendChild(fin);
+$('xferOut').onclick=async function(){const d=draftData();if(!draftHasContent(d)){toast('Le rapport en cours est vide : rien à envoyer.');return}
+  const b=this,t=b.textContent;b.disabled=true;b.textContent='Préparation…';
+  try{let hist=null,gid=null;
+    if(d.cur&&d.cur.id){const r=HIST.find(x=>x.id===d.cur.id);if(r){hist={...r,data:{...r.data,DOCS:docsOut(r.data&&r.data.DOCS)}};try{gid=await window.__gmaoSync.uuidFor(r.id)}catch(e){}}}
+    const pack={ssti:'rapport-en-cours',v:1,at:Date.now(),draft:{...d,DOCS:docsOut(d.DOCS)},hist,gid};
+    const nom=(['Rapport en cours',riVal()||'',$('client').value.trim(),$('sn').value.trim()?'sn '+$('sn').value.trim():''].filter(Boolean).join(' ')).replace(/[\\/:*?"<>|]+/g,'-').slice(0,90)+'.ssti.json';
+    const blob=new Blob([JSON.stringify(pack)],{type:'application/json'}),file=new File([blob],nom,{type:'application/json'});
+    if(matchMedia('(pointer:coarse)').matches&&navigator.canShare&&navigator.canShare({files:[file]})){
+      try{await navigator.share({files:[file],title:nom,text:'Rapport SSTI en cours : ouvrir le rapport sur l\'autre appareil, puis « Reprendre un rapport reçu ».'});toast('Rapport envoyé')}
+      catch(e){if(e&&e.name!=='AbortError')throw e}}
+    else{const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=nom;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);
+      toast('Fichier téléchargé : '+nom)}}
+  catch(e){toast('Envoi impossible : '+((e&&e.message)||'erreur'))}
+  finally{b.disabled=false;b.textContent=t}};
+let armed=false;
+$('xferIn').onclick=function(){const d=draftData();
+  if(draftHasContent(d)&&!armed){armed=true;this.textContent='Confirmer : le rapport en cours sera mis de côté';setTimeout(()=>{armed=false;$('xferIn').textContent='📥 Reprendre un rapport reçu'},5000);return}
+  armed=false;this.textContent='📥 Reprendre un rapport reçu';fin.click()};
+fin.addEventListener('change',async()=>{const f=fin.files[0];fin.value='';if(!f)return;
+  try{const pack=JSON.parse(await f.text());if(!pack||pack.ssti!=='rapport-en-cours'||!pack.draft)throw new Error('ce fichier n\'est pas un rapport SSTI en cours');
+    const d={...pack.draft,DOCS:docsIn(pack.draft.DOCS)};
+    if(pack.hist&&pack.hist.id){const h={...pack.hist,data:{...pack.hist.data,DOCS:docsIn(pack.hist.data&&pack.hist.data.DOCS)}},old=HIST.find(x=>x.id===h.id);
+      if(!old||old.updatedAt<=h.updatedAt){await idbDo('readwrite',st=>st.put(h,h.id),'h');await loadHist()}
+      if(pack.gid){try{const m=JSON.parse(localStorage.getItem('ssti_uuid_map')||'{}');m[h.id]=pack.gid;localStorage.setItem('ssti_uuid_map',JSON.stringify(m))}catch(e){}}
+      d.cur={id:h.id,firstAt:h.firstAt}}
+    else d.cur=null;
+    if(draftHasContent(draftData()))window.newReport();
+    applyDraft(d);scheduleDraft();window.scrollTo({top:0,behavior:'smooth'});
+    toast(`Rapport repris${d.f&&d.f.client?' : '+d.f.client:''} – vous pouvez continuer la saisie`)}
+  catch(e){toast('Reprise impossible : '+((e&&e.message)||'fichier illisible'))}});
 })();
 </script>
 <script>
