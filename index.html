@@ -153,6 +153,12 @@ body[data-mtype="impul"] .pv-defil,body[data-mtype="sach"] .pv-defil,body[data-m
 .row.auto{outline-offset:-2px;border-radius:6px;padding-inline:6px}
 body[data-kind="pret"] #ocrSec,body[data-mtype="bac"] #ocrSec{display:none!important}
 .ocr-thumbs{display:flex;gap:8px;flex-wrap:wrap}.ocr-thumbs img{width:72px;height:72px;object-fit:cover;border-radius:6px;border:1px solid var(--line)}
+.apx{position:fixed;inset:0;z-index:60;background:#3b4049;display:flex;flex-direction:column}
+.apx-h{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:8px 12px;background:#fff;border-bottom:1px solid var(--line,#d5dbe3)}
+.apx-h b{font-size:15px}.apx-h span{font-size:12.5px;color:var(--muted,#5b6575)}.apx-h .drop{display:flex;gap:8px;flex-wrap:wrap}
+.apx-b{flex:1;overflow:auto;padding:12px;display:grid;gap:12px;justify-items:center;-webkit-overflow-scrolling:touch}
+.apx-b canvas{background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.35);max-width:100%;height:auto}
+.apx-b .pg{color:#dfe3ea;font-size:12px;text-align:center}
 .modal{position:fixed;inset:0;z-index:30;background:color-mix(in srgb,#000 45%,transparent);display:grid;place-items:center;
   padding-block:calc(16px + env(safe-area-inset-top,0px)) calc(16px + env(safe-area-inset-bottom,0px));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 .modal-in{background:var(--surface);color:var(--fg);border-radius:12px;width:100%;max-width:560px;max-height:100%;overflow:auto;padding:18px;display:grid;gap:12px;border:1px solid var(--line)}
@@ -588,6 +594,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding-top:4px}
   <div class="f"><label for="valNom">Validé par</label><input id="valNom" placeholder="Nom du technicien"></div>
   <div class="drop" style="justify-content:flex-end">
     <button class="btn btn-line" type="button" id="valBack">Revenir au rapport</button>
+    <button class="btn btn-line" type="button" id="valApercu">👁 Aperçu du PDF</button>
     <button class="btn btn-main-in" type="button" id="valGo" disabled>Valider et générer le PDF</button>
   </div>
 </div></div>
@@ -1246,6 +1253,7 @@ $('valNom').oninput=$('valChk').onchange;
 $('valBack').onclick=()=>{$('valModal').hidden=true;const a=document.querySelector('.auto');if(a)a.scrollIntoView({behavior:'smooth',block:'center'})};
 $('valModal').addEventListener('keydown',e=>{if(e.key==='Escape')$('valBack').click()});
 $('btnPdf').onclick=()=>valReport();
+
 $('valGo').onclick=async function(){const now=new Date();
   VALID={nom:$('valNom').value.trim(),date:`${String(now.getDate()).padStart(2,'0')}.${String(now.getMonth()+1).padStart(2,'0')}.${now.getFullYear()} à ${String(now.getHours()).padStart(2,'0')}h${String(now.getMinutes()).padStart(2,'0')}`};
   $('valModal').hidden=true;await genPdf.call($('btnPdf'))};
@@ -2848,6 +2856,77 @@ b.addEventListener('click',open);$('helpX').addEventListener('click',close);
 ov.addEventListener('click',e=>{if(e.target===ov)close()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!ov.hidden)close()});
 $('helpQ').addEventListener('input',paint);$('helpAll').addEventListener('change',paint);
+})();
+</script>
+<script>
+/* ===== Aperçu du PDF avant validation (tous les types de rapport, actuels et futurs : même buildPdf) =====
+   Le PDF est dessiné page par page dans le formulaire (lecture des commandes MiniPDF sur des canevas) :
+   marche hors connexion et sur tablette / téléphone, où les navigateurs n'affichent pas toujours un PDF.
+   Filigrane « APERÇU – NON VALIDÉ » ; rien n'est validé, enregistré ni envoyé. */
+(()=>{
+const K=72/25.4,PWp=210*K,PHp=297*K;
+const WIN_INV={0x80:'€',0x82:'‚',0x85:'…',0x86:'†',0x89:'‰',0x8B:'‹',0x8C:'Œ',0x91:'‘',0x92:'’',0x93:'“',0x94:'”',0x95:'•',0x96:'–',0x97:'—',0x99:'™',0x9B:'›',0x9C:'œ',0x9F:'Ÿ'};
+function dec(s){let o='';for(let i=0;i<s.length;i++){let c=s[i];if(c==='\\'){const n=s[i+1];if(/[0-7]/.test(n)){const oc=s.substr(i+1,3);i+=3;const v=parseInt(oc,8);o+=WIN_INV[v]||String.fromCharCode(v);continue}o+=n;i++;continue}
+  const v=c.charCodeAt(0);o+=WIN_INV[v]||c}return o}
+function tokens(line){const t=[];let i=0;while(i<line.length){const c=line[i];
+  if(c===' '||c==='\n'){i++;continue}
+  if(c==='('){let d=1,j=i+1,str='';while(j<line.length&&d){const ch=line[j];if(ch==='\\'){str+=ch+line[j+1];j+=2;continue}if(ch==='(')d++;else if(ch===')'){d--;if(!d)break}str+=ch;j++}t.push({s:dec(str)});i=j+1;continue}
+  let j=i;while(j<line.length&&line[j]!==' '&&line[j]!=='(')j++;t.push(line.slice(i,j));i=j}return t}
+function dessinerPage(doc,pi,cv,imgs){const ctx=cv.getContext('2d'),sc=cv.width/PWp;
+  ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);
+  ctx.setTransform(sc,0,0,-sc,0,PHp*sc);/* repère PDF : origine en bas à gauche */
+  let st=[],fill='#000',stroke='#000',font='F1',size=12,path=new Path2D(),hasPath=false;
+  const col=a=>`rgb(${Math.round(a[0]*255)},${Math.round(a[1]*255)},${Math.round(a[2]*255)})`;
+  for(const line of doc.pages[pi]){const T=tokens(line);
+    for(let k=0;k<T.length;k++){const op=T[k];if(typeof op!=='string')continue;const num=n=>+T[k-n];
+      switch(op){
+        case 'w':ctx.lineWidth=num(1);break;
+        case 'rg':fill=col([num(3),num(2),num(1)]);break;
+        case 'RG':stroke=col([num(3),num(2),num(1)]);break;
+        case 'm':path.moveTo(num(2),num(1));hasPath=true;break;
+        case 'l':path.lineTo(num(2),num(1));break;
+        case 'c':path.bezierCurveTo(num(6),num(5),num(4),num(3),num(2),num(1));break;
+        case 'h':path.closePath();break;
+        case 're':path.rect(num(4),num(3),num(2),num(1));hasPath=true;break;
+        case 'f':ctx.fillStyle=fill;ctx.fill(path);path=new Path2D();break;
+        case 'S':ctx.strokeStyle=stroke;ctx.stroke(path);path=new Path2D();break;
+        case 'B':ctx.fillStyle=fill;ctx.fill(path);ctx.strokeStyle=stroke;ctx.stroke(path);path=new Path2D();break;
+        case 'q':ctx.save();st.push([fill,stroke]);break;
+        case 'Q':ctx.restore();[fill,stroke]=st.pop()||[fill,stroke];break;
+        case 'gs':{const g=+(T[k-1]||'').replace(/\D/g,'');ctx.globalAlpha=doc.gs[g-1]??1;break}
+        case 'cm':ctx.transform(num(6),num(5),num(4),num(3),num(2),num(1));break;
+        case 'Do':{const n=(T[k-1]||'').slice(1),im=imgs[n];if(im){ctx.save();ctx.transform(1,0,0,-1,0,1);ctx.drawImage(im,0,0,1,1);ctx.restore()}break}
+        case 'Tf':font=(T[k-2]||'/F1').slice(1);size=num(1);break;
+        case 'Tj':{const tm=T.slice(k-8,k-2).map(Number),txt=T[k-1]&&T[k-1].s;if(txt==null)break;
+          ctx.save();ctx.transform(tm[0],tm[1],tm[2],tm[3],tm[4],tm[5]);ctx.scale(1,-1);
+          ctx.font=`${font==='F3'?'italic ':''}${font==='F2'?'bold ':''}${size}px Helvetica, Arial, sans-serif`;ctx.fillStyle=fill;ctx.textBaseline='alphabetic';ctx.fillText(txt,0,0);ctx.restore();break}
+      }}}
+  /* Filigrane */
+  ctx.setTransform(1,0,0,1,0,0);ctx.save();ctx.translate(cv.width/2,cv.height/2);ctx.rotate(-Math.PI/5);ctx.globalAlpha=.13;ctx.fillStyle='#b42318';
+  ctx.font=`bold ${Math.round(cv.width/11)}px Helvetica, Arial, sans-serif`;ctx.textAlign='center';ctx.fillText('APERÇU – NON VALIDÉ',0,0);ctx.restore()}
+async function images(doc){const out={};await Promise.all(doc.images.map(im=>new Promise(ok=>{const u=URL.createObjectURL(new Blob([im.bytes],{type:'image/jpeg'})),i=new Image();
+  i.onload=()=>{out[im.name]=i;ok()};i.onerror=()=>ok();i.src=u})));return out}
+let urlPdf=null;
+async function ouvrir(){let doc;const sv=VALID;
+  try{VALID=null;doc=buildPdf()}catch(e){toast('Aperçu impossible : '+(e.message||e));return}finally{VALID=sv}
+  const ov=document.createElement('div');ov.className='apx';ov.setAttribute('role','dialog');ov.setAttribute('aria-label','Aperçu du rapport PDF');
+  const n=doc.getNumberOfPages();
+  ov.innerHTML=`<div class="apx-h"><div><b>Aperçu du rapport</b><br><span>${n} page${n>1?'s':''} · non validé, rien n'est enregistré ni envoyé</span></div>
+    <div class="drop"><button type="button" class="btn btn-line" data-apx-pdf>Ouvrir le PDF</button><button type="button" class="btn btn-main-in" data-apx-close>Fermer l'aperçu</button></div></div><div class="apx-b"></div>`;
+  document.body.appendChild(ov);document.body.style.overflow='hidden';
+  const body=ov.querySelector('.apx-b'),imgs=await images(doc),w=Math.min(body.clientWidth-24,900),dpr=Math.min(window.devicePixelRatio||1,2);
+  for(let i=0;i<n;i++){const cv=document.createElement('canvas');cv.width=Math.round(w*dpr);cv.height=Math.round(w*dpr*297/210);cv.style.width=w+'px';
+    body.appendChild(cv);const lb=document.createElement('div');lb.className='pg';lb.textContent=`Page ${i+1} / ${n}`;body.appendChild(lb);
+    try{dessinerPage(doc,i,cv,imgs)}catch(e){console.error(e)}
+    await new Promise(r=>setTimeout(r,0))}
+  Object.values(imgs).forEach(i=>URL.revokeObjectURL(i.src));
+  const fermer=()=>{ov.remove();document.body.style.overflow='';if(urlPdf){URL.revokeObjectURL(urlPdf);urlPdf=null}};
+  ov.addEventListener('click',ev=>{if(ev.target.closest('[data-apx-close]'))fermer();
+    if(ev.target.closest('[data-apx-pdf]')){if(!urlPdf){doc.setPage(1);for(let i=1;i<=n;i++){doc.setPage(i);doc.saveGraphicsState();doc.setGState(new doc.GState({opacity:.13}));doc.setFont('helvetica','bold');doc.setFontSize(54);doc.setTextColor(180,35,24);doc.text('APERÇU – NON VALIDÉ',30,230,{angle:36});doc.restoreGraphicsState()}
+      urlPdf=URL.createObjectURL(doc.output('blob'))}window.open(urlPdf,'_blank')}});
+  addEventListener('keydown',function k(e){if(e.key==='Escape'&&ov.isConnected){fermer();removeEventListener('keydown',k)}})}
+$('valApercu').addEventListener('click',ouvrir);
+window.__apercuPdf=ouvrir;
 })();
 </script>
 <script>
