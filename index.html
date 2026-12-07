@@ -179,6 +179,15 @@ section[data-st="ok"]>h2 .n{color:#1f8a4c;opacity:1}section[data-st="part"]>h2 .
 section>h2 .n{white-space:nowrap}section[data-st="ok"]>h2 .n::after{content:" ✓"}section[data-st="part"]>h2 .n::after{content:" •"}
 main section{scroll-margin-top:110px}
 .phb{border:1px solid var(--line,#d5dbe3);background:#fff;border-radius:7px;padding:4px 7px;font-size:13px;cursor:pointer;margin-left:2px}
+.rmed{margin:2px 0 8px;display:grid;gap:6px}.rmed[hidden]{display:none}
+.rm-a{display:flex;gap:8px;flex-wrap:wrap}.rm-a .btn{padding:7px 12px;font-size:13.5px}
+.rm-l{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start}
+.rm-p{position:relative;margin:0}.rm-p img{width:96px;height:96px;object-fit:cover;border-radius:8px;border:1px solid var(--line,#d5dbe3);display:block;cursor:zoom-in}
+.rm-d{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line,#d5dbe3);border-radius:8px;padding:4px 6px 4px 8px;font-size:12.5px;max-width:260px;background:#fff}
+.rm-d img{width:40px;height:40px;object-fit:cover;border-radius:5px;cursor:zoom-in}.rm-d span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rm-x{border:0;background:#fff;border-radius:50%;width:24px;height:24px;cursor:pointer;font-size:12px;box-shadow:0 0 0 1px var(--line,#d5dbe3)}.rm-p .rm-x{position:absolute;top:-6px;right:-6px}
+.rm-zoom{position:fixed;inset:0;background:rgba(15,20,30,.86);z-index:9999;display:grid;place-items:center;gap:8px;padding:16px;cursor:zoom-out}.rm-zoom img{max-width:100%;max-height:86vh;border-radius:8px}.rm-zoom span{color:#fff;font-size:13px}
+@media print{.rmed{display:none!important}}
 .mic-b{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:60;border:0;background:var(--accent,#1f4e79);color:#fff;border-radius:999px;padding:12px 18px;font:inherit;font-size:15px;font-weight:600;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.25)}.mic-b[hidden]{display:none}.mic-b.on{background:#c62828}
 @media print{.prog,.phb,.mic-b{display:none!important}}
 .gmao-box{border:1px solid var(--line,#d5dbe3);border-radius:10px;padding:10px 12px;margin-bottom:10px;background:#f6f9fc;display:grid;gap:6px}
@@ -998,7 +1007,7 @@ function renderMedia(){
   $('photoList').innerHTML=PHOTOS.map((p,i)=>`<figure class="thumb" style="margin:0"><img src="${p.src}" alt="Photo ${i+1}"><div class="ti">
     <input id="cap_${p.id}" data-cap="${p.id}" placeholder="Légende (ex. téflon usé)" value="${esc(p.cap)}"><button class="btn btn-line" type="button" data-delp="${p.id}">Retirer</button></div></figure>`).join('');
   $('photoEmpty').hidden=PHOTOS.length>0;
-  $('docList').innerHTML=DOCS.map(d=>`<div class="doc"><span class="d"><b>${esc(d.name)}</b><span>${d.img?'Image – imprimée pleine page en annexe':'Intégré en pièce jointe du PDF'} · ${kb(d.size)}</span></span>
+  $('docList').innerHTML=DOCS.map(d=>`<div class="doc"><span class="d"><b>${esc(d.name)}</b><span>${d.line?esc(d.line)+' · ':''}${d.img?'Image – imprimée pleine page en annexe':'Intégré en pièce jointe du PDF'} · ${kb(d.size)}</span></span>
     <button class="btn btn-line" type="button" data-deld="${d.id}">Retirer</button></div>`).join('');
   $('docEmpty').hidden=DOCS.length>0}
 $('photoIn').addEventListener('change',async ev=>{const fs=[...ev.target.files];ev.target.value='';let bad=0;
@@ -1179,7 +1188,7 @@ function buildPdf(){
   /* Annexe : documents joints */
   if(DOCS.length){doc.addPage();y=14;open(nn(),'Documents joints ('+DOCS.length+')');
     DOCS.forEach((d,i)=>{pageCheck(9);if(i){doc.setDrawColor(...LINE);doc.line(IX,y,IX+IW,y)}
-      doc.setFont('helvetica','bold');doc.setFontSize(9.5);doc.setTextColor(...FG);doc.text(`${i+1}. ${d.name}`,IX+7,y+5.2);
+      doc.setFont('helvetica','bold');doc.setFontSize(9.5);doc.setTextColor(...FG);doc.text(doc.splitTextToSize(`${i+1}. ${d.name}`+(d.line?` (${d.line})`:''),IW-72)[0],IX+7,y+5.2);
       doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...MUTED);doc.text(d.img?'image en annexe pleine page':'fichier intégré – voir les pièces jointes du PDF',IX+IW,y+5.2,{align:'right'});
       if(!d.img)doc.attachFile(d.name,d.bytes,d.mime,IX+0.5,y+1.5);y+=8});
     y+=2;doc.setFontSize(8);doc.setTextColor(...MUTED);doc.setFont('helvetica','italic');
@@ -1795,18 +1804,37 @@ let ut;const later=()=>{clearTimeout(ut);ut=setTimeout(()=>{update();decorate()}
 new MutationObserver(later).observe($('dyn'),{childList:true});
 setTimeout(later,300);setTimeout(later,1800);
 
-/* Photo sur une ligne de contrôle : la photo va dans « Photos », légende = rubrique – ligne */
+/* Photo ou fichier sur une ligne de contrôle (tous les types de rapport).
+   📷 ouvre sous la ligne : « Prendre une photo » ou « Ajouter un fichier ». Les photos (et images) vont dans « Photos » avec la
+   légende « Rubrique – ligne », les autres fichiers dans « Documents joints » ; tout ce qui est rattaché à la ligne est affiché
+   sous la ligne (vignettes visibles, toucher pour agrandir, Retirer). */
 const camIn=document.createElement('input');camIn.type='file';camIn.accept='image/*';camIn.setAttribute('capture','environment');camIn.hidden=true;document.body.appendChild(camIn);
-let camFor=null;
+const fileIn=document.createElement('input');fileIn.type='file';fileIn.multiple=true;fileIn.hidden=true;document.body.appendChild(fileIn);
+let camFor=null,openCap=null;
 function rowLabel(r){const i=r.querySelector('[data-oth]');return i?(i.value.trim()||'Ligne ajoutée'):(r.querySelector('.t')?.textContent||'').replace(/\s+/g,' ').trim()}
+function rowMedia(cap){const ph=PHOTOS.filter(p=>p.line===cap),dc=DOCS.filter(d=>d.line===cap);
+  return `${cap===openCap?`<div class="rm-a"><button type="button" class="btn btn-line" data-rmcam="1">📷 Prendre une photo</button><button type="button" class="btn btn-line" data-rmfile="1">📎 Ajouter un fichier</button></div>`:''}
+    ${ph.length||dc.length?`<div class="rm-l">${ph.map(p=>`<figure class="rm-p"><img src="${p.src}" alt="${esc(p.cap||cap)}" data-zoom="${p.id}"><button type="button" class="rm-x" data-delp="${p.id}" aria-label="Retirer la photo">✕</button></figure>`).join('')}
+      ${dc.map(d=>`<span class="rm-d">${d.img?`<img src="${d.src}" alt="" data-zoomd="${d.id}">`:'📄'}<span>${esc(d.name)}</span><button type="button" class="rm-x" data-deld="${d.id}" aria-label="Retirer le fichier">✕</button></span>`).join('')}</div>`:''}`}
 function decorate(){document.querySelectorAll('#dyn section[data-si] .row').forEach(r=>{const c=r.querySelector('.chips');if(!c)return;
-    let b=c.querySelector('.phb');if(!b){b=document.createElement('button');b.type='button';b.className='phb';b.title='Ajouter une photo pour cette ligne';c.appendChild(b)}
-    const sec=secTitle(r.closest('section')),cap=sec+' – '+rowLabel(r),n=PHOTOS.filter(p=>p.line===cap).length;
-    b.dataset.cap=cap;b.textContent=n?'📷 '+n:'📷';b.setAttribute('aria-label',(n?n+' photo(s). ':'')+'Ajouter une photo : '+rowLabel(r))})}
-document.addEventListener('click',ev=>{const b=ev.target.closest('.phb');if(!b)return;camFor=b.dataset.cap;camIn.click()});
-camIn.addEventListener('change',async()=>{const fs=[...camIn.files];camIn.value='';if(!fs.length||!camFor)return;let ok=0;
-  for(const f of fs){try{const j=await toJpeg(f,1600);PHOTOS.push({id:'p'+Date.now()+Math.random().toString(36).slice(2,6),cap:camFor,line:camFor,...j});ok++}catch(e){}}
-  renderMedia();decorate();scheduleDraft();toast(ok?`Photo ajoutée : ${camFor} (visible dans « Photos »)`:'Photo illisible par ce navigateur')});
+    let b=c.querySelector('.phb');if(!b){b=document.createElement('button');b.type='button';b.className='phb';b.title='Photo ou fichier pour cette ligne';c.appendChild(b)}
+    const sec=secTitle(r.closest('section')),cap=sec+' – '+rowLabel(r),n=PHOTOS.filter(p=>p.line===cap).length+DOCS.filter(d=>d.line===cap).length;
+    b.dataset.cap=cap;b.textContent=n?'📷 '+n:'📷';b.setAttribute('aria-expanded',String(cap===openCap));b.setAttribute('aria-label',(n?n+' photo(s) ou fichier(s). ':'')+'Ajouter une photo ou un fichier : '+rowLabel(r));
+    let m=r.nextElementSibling;if(!m||!m.classList.contains('rmed')){m=document.createElement('div');m.className='rmed';r.after(m)}
+    m.dataset.cap=cap;const h=rowMedia(cap),sig=h.length+'|'+cap+'|'+PHOTOS.length+'|'+DOCS.length+'|'+(cap===openCap);
+    if(m.dataset.sig!==sig){m.dataset.sig=sig;m.innerHTML=h;m.hidden=!h.trim()}})}
+document.addEventListener('click',ev=>{
+  const b=ev.target.closest('.phb');if(b){openCap=openCap===b.dataset.cap?null:b.dataset.cap;decorate();return}
+  const cam=ev.target.closest('[data-rmcam],[data-rmfile]');if(cam){camFor=cam.closest('.rmed').dataset.cap;(cam.dataset.rmcam?camIn:fileIn).click();return}
+  const z=ev.target.closest('[data-zoom],[data-zoomd]');if(z){const o=document.createElement('div');o.className='rm-zoom';o.innerHTML=`<img src="${z.src}" alt=""><span>Toucher pour fermer</span>`;o.onclick=()=>o.remove();document.body.appendChild(o)}});
+async function ajouterLigne(fs){if(!fs.length||!camFor)return;let ph=0,dc=0,bad=0;
+  for(const f of fs){const id=Date.now()+Math.random().toString(36).slice(2,6);
+    if(isImg(f)){try{const j=await toJpeg(f,1600);PHOTOS.push({id:'p'+id,cap:camFor,line:camFor,...j});ph++;continue}catch(e){if(/^image\//.test(f.type||'')){bad++;continue}}}
+    try{DOCS.push({id:'d'+id,name:f.name,size:f.size,img:false,line:camFor,mime:f.type||'application/octet-stream',bytes:new Uint8Array(await f.arrayBuffer())});dc++}catch(e){bad++}}
+  openCap=null;renderMedia();decorate();scheduleDraft();
+  toast(bad&&!ph&&!dc?'Fichier illisible par ce navigateur':[ph?`${ph} photo(s)`:'',dc?`${dc} fichier(s)`:''].filter(Boolean).join(' et ')+` ajouté(s) : ${camFor}`)}
+camIn.addEventListener('change',()=>{const fs=[...camIn.files];camIn.value='';ajouterLigne(fs)});
+fileIn.addEventListener('change',()=>{const fs=[...fileIn.files];fileIn.value='';ajouterLigne(fs)});
 
 /* Dictée vocale dans TOUS les champs de saisie (intervention, prêt, autre type) : mains prises en intervention.
    Bouton micro en bas à droite dès qu'un champ texte / numérique / zone de texte a le focus ; le texte s'insère au curseur.
@@ -2729,7 +2757,7 @@ const H=[
   "Le n° est calculé tout seul : année, 4 premières lettres du client, mois et jour de l'intervention, rang du rapport du jour pour ce client. Exemple fictif : 2026-CLIN1205/01 puis 2026-CLIN1205/02 pour la Clinique Démo.",
   "Un n° tapé à la main n'est jamais remplacé."]},
  {id:'ctrl',t:SOUD,k:'int',titre:'Points de contrôle',items:[
-  "Chaque ligne : Contrôlé / Remplacé / N/A, ou Oui / Non. 📷 sur une ligne ajoute une photo légendée « Rubrique – ligne ».",
+  "Chaque ligne : Contrôlé / Remplacé / N/A, ou Oui / Non. 📷 sur une ligne : « Prendre une photo » ou « Ajouter un fichier » ; les photos et fichiers s'affichent sous la ligne (toucher une photo pour l'agrandir) et vont dans « Photos » / « Documents joints » avec la légende « Rubrique – ligne ».",
   "« Tout valider » en tête de rubrique remplit toute la rubrique (pièces sur Remplacé, pièces de 2e et 3e niveau sur Contrôlé). Chaque ligne reste modifiable.",
   "Type d'intervention « Préventif » : toutes les cases à valider sont remplies d'office, décochables ; les pièces de 2e et 3e niveau sont sur Contrôlé, à passer en Remplacé à la main si besoin.",
   "SEALCHECK peut être barré quand l'emballage ne permet pas le test.",
