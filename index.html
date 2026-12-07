@@ -1593,7 +1593,7 @@ addClearBtns();
 /* ===== Rapports enregistrés : rappeler un rapport déjà généré et le modifier ===== */
 let CUR=null,HIST=[];
 /* Liste des rapports en attente (envoi GMAO, rangement Drive) : un clic montre le rapport dans la liste des rapports enregistrés */
-window.__listeAttente=items=>`<div class="att-l">${items.map(({r,why})=>`<div class="att-i"><span><b>${esc(r.ri||'Sans numéro')}</b> · ${esc(r.client||'Client non renseigné')}${r.modele||r.sn?' · '+esc([r.modele,r.sn?'sn°'+r.sn:''].filter(Boolean).join(' ')):''}${r.dateInt?' · '+esc(fmtD(r.dateInt)):''}<br><span class="meta">${esc(why)} · validé le ${esc(fmtStamp(r.updatedAt))}</span></span><button type="button" class="link" data-voirr="${esc(r.id)}">Voir</button></div>`).join('')}</div>`;
+window.__listeAttente=(items,act)=>`<div class="att-l">${items.map(({r,why})=>`<div class="att-i"><span><b>${esc(r.ri||'Sans numéro')}</b> · ${esc(r.client||'Client non renseigné')}${r.modele||r.sn?' · '+esc([r.modele,r.sn?'sn°'+r.sn:''].filter(Boolean).join(' ')):''}${r.dateInt?' · '+esc(fmtD(r.dateInt)):''}<br><span class="meta">${esc(why)} · validé le ${esc(fmtStamp(r.updatedAt))}</span></span><span>${r.data||r.updatedAt?`<button type="button" class="link" data-voirr="${esc(r.id)}">Voir</button>`:''}${act?act(r):''}</span></div>`).join('')}</div>`;
 document.addEventListener('click',ev=>{const b=ev.target.closest('[data-voirr]');if(!b)return;const r=HIST.find(x=>x.id===b.dataset.voirr);if(!r)return;
   $('histDet').open=true;$('histQ').value=r.ri||r.sn||r.client||'';renderHist();
   const el=$('histList').querySelector(`[data-hopen="${CSS.escape(r.id)}"],[data-hdel="${CSS.escape(r.id)}"]`),it=el&&el.closest('.hist-item');
