@@ -74,6 +74,11 @@ input::placeholder,textarea::placeholder{color:color-mix(in srgb,var(--muted) 70
 .typecard{border:1.5px solid var(--line);border-radius:8px;padding:10px 12px;cursor:pointer;background:var(--surface);color:var(--fg);text-align:left;font:inherit;display:grid;gap:2px}
 .typecard b{font-size:14px}.typecard span{font-size:12.5px;color:var(--muted)}
 .typecard[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
+/* Type de rapport / type de machine en liste repliée : seul le choix en cours est affiché, un appui déroule les autres */
+.typesel.fold:has(.typecard[aria-pressed="true"]){grid-template-columns:1fr}
+.typesel.fold:has(.typecard[aria-pressed="true"]) .typecard[aria-pressed="false"]{display:none}
+.typesel.fold .typecard[aria-pressed="true"]{position:relative;padding-right:96px}
+.typesel.fold .typecard[aria-pressed="true"]::after{content:"Changer ▾";position:absolute;right:12px;top:50%;transform:translateY(-50%);font-size:13px;font-weight:600;color:var(--accent);border:1px solid var(--accent);border-radius:14px;padding:3px 9px;background:var(--surface)}
 .row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-block:7px;border-bottom:1px solid var(--line)}
 .row:last-child{border-bottom:0}
 .row .t{flex:1;min-width:170px}
@@ -2927,6 +2932,17 @@ async function ouvrir(){let doc;const sv=VALID;
   addEventListener('keydown',function k(e){if(e.key==='Escape'&&ov.isConnected){fermer();removeEventListener('keydown',k)}})}
 $('valApercu').addEventListener('click',ouvrir);
 window.__apercuPdf=ouvrir;
+})();
+</script>
+<script>
+/* ===== Type de rapport et type de machine : listes déroulantes =====
+   Une fois choisi, seul le choix en cours reste affiché (« Changer ▾ ») ; un appui dessus déroule toutes les possibilités,
+   un nouveau choix replie la liste. Vaut pour les types actuels et futurs (règle CSS générique sur .typesel). */
+(()=>{const sels=['kindSel','typeSel'].map(id=>$(id)).filter(Boolean);
+sels.forEach(el=>{el.classList.add('fold');el.setAttribute('aria-label',el.id==='kindSel'?'Type de rapport':'Type de machine')});
+document.addEventListener('click',ev=>{const c=ev.target.closest('.typesel .typecard');if(!c)return;const el=c.closest('.typesel');
+  if(el.classList.contains('fold')&&c.getAttribute('aria-pressed')==='true'){ev.preventDefault();ev.stopImmediatePropagation();el.classList.remove('fold');c.setAttribute('aria-expanded','true');return}
+  if(!el.classList.contains('fold'))setTimeout(()=>{el.classList.add('fold');el.querySelectorAll('.typecard').forEach(x=>x.removeAttribute('aria-expanded'))},0)},true);
 })();
 </script>
 <script>
