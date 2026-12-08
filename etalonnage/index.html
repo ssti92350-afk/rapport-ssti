@@ -275,8 +275,8 @@ function model(d, blank) {
     ['Date de l\'opération', B ? '[JJ/MM/AAAA]' : v(fdate(d.inst.date))],
     ['Température ambiante du local', (B ? '[Ex. : 21,5 °C]' : (isFinite(t) ? fr(t, 1) + ' °C' + tOk : '………')) + ' (exigence : entre 18 °C et 25 °C)'],
     ['Référence de temps utilisée', v(d.inst.refTemps, '[Ex. : Serveur NTP ntp.obspm.fr via PC synchronisé]') + (!B && d.offset ? ` (décalage de l'appareil contrôlé : ${d.offset} ms)` : '')],
-    ['Critère d\'acceptation (EMT)', B ? '[Ex. : ± 0,5 s sur 10 min / ± 2 s sur 24 heures]' : `Essais 10 min : ± ${v(fr(num(d.inst.emtCourt)))} s ; dérive longue (${durTxt}) : ± ${v(fr(num(d.inst.emtLong)))} s`],
-    ['Incertitude opérateur U (départ + arrêt)', B ? '[Ex. : ± 0,40 s]' : `± ${v(fr(R.U))} s`]
+    ['Critère d\'acceptation (EMT)', B ? '± 1 s sur 10 min / ± 1 s sur la dérive longue (précision requise : la seconde)' : `Essais 10 min : ± ${v(fr(num(d.inst.emtCourt)))} s ; dérive longue (${durTxt}) : ± ${v(fr(num(d.inst.emtLong)))} s`],
+    ['Incertitude opérateur U (départ + arrêt)', B ? '± 0,40 s' : `± ${v(fr(R.U))} s`]
   ]);
 
   H1('4. Préparation du matériel');
@@ -335,6 +335,10 @@ function model(d, blank) {
   H2('Estimation de l\'incertitude liée à l\'opérateur');
   P('En déclenchement manuel (réflexe visuel ou auditif), l\'incertitude liée à l\'opérateur est généralement estimée entre ± 0,15 s et ± 0,30 s par action, soit environ ± 0,3 s à ± 0,4 s cumulés sur un départ et un arrêt.');
   P('Règle de décision : si l\'erreur mesurée |E| augmentée de l\'incertitude d\'essai U reste inférieure ou égale à l\'Erreur Maximale Tolérée (EMT), l\'instrument est déclaré conforme sur ce point.');
+  H2('Justification de l\'EMT retenue');
+  P('Le chronomètre sert à mesurer des durées avec une précision à la seconde près. L\'Erreur Maximale Tolérée est donc fixée à ± 1 s, pour les essais de 10 minutes comme pour l\'essai de dérive longue.');
+  { const e = B ? 1 : num(d.inst.emtCourt), u = B ? 0.4 : R.U;
+    P(`Avec une incertitude opérateur U = ± ${fr(u)} s, un point est conforme si l'écart mesuré |E| ne dépasse pas ${fr(e - u)} s (EMT ${fr(e)} s − U ${fr(u)} s).`); }
 
   H1('7. Décision et traçabilité');
   const s = B ? null : R.statut;
@@ -465,7 +469,7 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
 const addYear = s => { const m = /^(\d{4})(-\d{2}-\d{2})$/.exec(s || ''); return m ? (+m[1] + 1) + m[2] : ''; };
 const fresh = old => ({
   doc: Object.assign({ labo: '', ref: 'PRO-MET-001', version: '1.0', dateApp: '', redacteur: '', approbateur: '' }, old && old.doc),
-  inst: Object.assign({ modele: '', serie: '', resolution: '0,01 s', operateur: '', date: today(), temp: '', refTemps: 'Smartphone synchronisé réseau (NTP) + tops de l\'application', emtCourt: '0,5', emtLong: '2' },
+  inst: Object.assign({ modele: '', serie: '', resolution: '0,01 s', operateur: '', date: today(), temp: '', refTemps: 'Smartphone synchronisé réseau (NTP) + tops de l\'application', emtCourt: '1', emtLong: '1' },
     old ? { operateur: old.inst.operateur, refTemps: old.inst.refTemps, emtCourt: old.inst.emtCourt, emtLong: old.inst.emtLong } : {}),
   offset: old ? old.offset : '', u: old ? old.u : '0,4',
   prep: [false, false, false, false],
@@ -477,6 +481,8 @@ const fresh = old => ({
 let D;
 try { D = JSON.parse(localStorage.getItem(KEY)); } catch (e) { D = null; }
 if (!D || !D.inst) D = fresh();
+/* Passage à la précision « à la seconde » : EMT ± 1 s (anciens réglages par défaut 0,5 s / 2 s) */
+if (!D._emt1s) { if (D.inst.emtCourt === '0,5') D.inst.emtCourt = '1'; if (D.inst.emtLong === '2') D.inst.emtLong = '1'; D._emt1s = true; try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) {} }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) {} };
 const $ = s => document.querySelector(s);
 const get = k => k.split('.').reduce((o, p) => o == null ? o : o[p], D);
