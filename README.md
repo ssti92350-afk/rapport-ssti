@@ -77,7 +77,7 @@ Lien en bas du formulaire : « Modifier l'en-tête et le pied de page (administr
 - Ajout des pages des documents PDF à la suite du rapport.
 
 
-## Étalonnage chronomètre de paillasse
+## Étalonnage interne chronomètre
 
 Appli d'étalonnage interne (procédure PRO-MET-001) : https://ssti92350-afk.github.io/rapport-ssti/etalonnage/
 

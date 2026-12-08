@@ -240,7 +240,7 @@ function model(d, blank) {
   const T = (widths, header, rows, o) => blocks.push(Object.assign({ type: 'table', widths, header, rows }, o || {}));
   const KV = rows => T([3300, 6338], null, rows.map(([k, val]) => [{ t: k, b: true, fill: 'EEF1F5' }, val]));
 
-  blocks.push({ type: 'title', t: 'PROCÉDURE D\'ÉTALONNAGE INTERNE : CHRONOMÈTRE DE PAILLASSE' });
+  blocks.push({ type: 'title', t: 'PROCÉDURE D\'ÉTALONNAGE INTERNE : CHRONOMÈTRE' });
   P(B ? 'Procédure et formulaire d\'enregistrement' : `Enregistrement d'étalonnage — ${v(d.inst.modele, '')} · n° ${v(d.inst.serie, '')}`, { sub: true });
   KV([
     ['Référence documentaire', v(d.doc.ref, '[PRO-MET-001]')],
@@ -251,7 +251,7 @@ function model(d, blank) {
   ]);
 
   H1('1. Objet et domaine d\'application');
-  P('Cette procédure définit les modalités de vérification et d\'étalonnage interne d\'un chronomètre de paillasse par comparaison directe à la référence nationale de temps (UTC(OP), réalisée par le LNE-SYRTE à partir d\'horloges atomiques).');
+  P('Cette procédure définit les modalités de vérification et d\'étalonnage interne d\'un chronomètre par comparaison directe à la référence nationale de temps (UTC(OP), réalisée par le LNE-SYRTE à partir d\'horloges atomiques).');
   P(`Elle s'applique à l'ensemble des chronomètres utilisés au sein de ${labo}.`);
 
   H1('2. Références et étalons utilisés');
@@ -268,7 +268,7 @@ function model(d, blank) {
   const t = num(d.inst.temp);
   const tOk = isFinite(t) ? (t >= 18 && t <= 25 ? ' — dans la plage' : ' — HORS PLAGE') : '';
   KV([
-    ['Désignation de l\'instrument', B ? 'Chronomètre de paillasse [Marque / Modèle]' : 'Chronomètre de paillasse ' + v(d.inst.modele)],
+    ['Désignation de l\'instrument', B ? 'Chronomètre [Marque / Modèle]' : 'Chronomètre ' + v(d.inst.modele)],
     ['N° de série / identifiant interne', v(d.inst.serie, '[N° de série / Code interne]')],
     ['Résolution de l\'affichage', v(d.inst.resolution, '[Ex. : 0,01 s ou 0,1 s]')],
     ['Opérateur', v(d.inst.operateur, '[Nom, Prénom]')],
@@ -283,7 +283,7 @@ function model(d, blank) {
   const prepTxt = [
     'Vérifier l\'état physique du chronomètre (lisibilité de l\'écran, propreté, bon fonctionnement des boutons Start/Stop/Reset).',
     'Remplacer la pile si l\'indicateur de batterie faible est actif ou si l\'appareil n\'a pas été utilisé depuis plus de 6 mois.',
-    'Stabiliser le chronomètre à la température ambiante de la paillasse pendant au moins 30 minutes avant le début des mesures.',
+    'Stabiliser le chronomètre à la température ambiante du local pendant au moins 30 minutes avant le début des mesures.',
     'Si la référence est un ordinateur ou un téléphone, forcer la synchronisation horaire (NTP) juste avant le test et contrôler son décalage sur heurelegalefrancaise.fr (quelques millisecondes au plus).'
   ];
   prepTxt.forEach((x, i) => P([[box(!B && d.prep[i]) + '  ', { b: true }], [x]], { ind: true }));
