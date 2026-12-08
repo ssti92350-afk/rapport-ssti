@@ -55,7 +55,7 @@ button.dark{background:var(--ink);color:var(--bg)}
 .st{font-weight:600;font-size:14px}
 .cd{font-weight:800;font-size:clamp(28px,8vw,40px);font-variant-numeric:tabular-nums;margin:6px 0}
 .res{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;font-size:15px}
-.res b{font-variant-numeric:tabular-nums}
+.res b{font-variant-numeric:tabular-nums}.lim{margin-top:6px;font-size:14px;color:var(--mute)}
 .ok{color:var(--ok)}.nok{color:var(--red)}
 .note{font-size:14px;color:var(--mute)}
 .verdict{font-weight:800;font-size:22px;margin:8px 0}
@@ -126,7 +126,7 @@ canvas.sig{width:100%;max-width:400px;aspect-ratio:5/2;border:1.5px dashed var(-
 
 <section id="s3">
   <h2><span>3</span>Essais de courte durée</h2>
-  <p class="lead">Remets le chronomètre à zéro, puis appuie sur « Programmer le top ». L'application choisit la prochaine minute pile et émet 3 bips courts puis un bip long. Démarre le chronomètre sur le bip long, puis arrête-le au bip long 10 minutes plus tard. Saisis ensuite la valeur lue, par exemple 10:00.05 ou 600,05.</p>
+  <p class="lead">Remets le chronomètre à zéro, puis appuie sur « Programmer le top ». L'application choisit la prochaine minute pile et émet 3 bips courts puis un bip long. Démarre le chronomètre sur le bip long, puis arrête-le au bip long 10 minutes plus tard. Saisis ensuite la valeur lue telle qu'affichée : 10:00.05, 10:00:05, 10.00.05 ou 600,05 — l'application la convertit en secondes et affiche sa lecture pour vérification.</p>
   <div id="courts"></div>
 </section>
 
@@ -173,17 +173,31 @@ canvas.sig{width:100%;max-width:400px;aspect-ratio:5/2;border:1.5px dashed var(-
 (function (G) {
 'use strict';
 const num = v => { if (v === null || v === undefined) return NaN; const s = String(v).trim().replace(',', '.'); return s === '' ? NaN : Number(s); };
-function parseTime(v) {
+function parseTime(v, ref) {
+  /* Lecture tolérante de la valeur affichée : 10:00.16, 10:00:16 (centièmes), 10.00.16, 10 00 16, 10'00"16, 600,16…
+     Si plusieurs lectures sont possibles, on garde celle la plus proche de T_ref. */
   if (v === null || v === undefined) return NaN;
-  const s = String(v).trim().replace(/,/g, '.').replace(/\s/g, '');
+  const s = String(v).trim();
   if (!s) return NaN;
-  if (s.includes(':')) {
-    const p = s.split(':').map(Number);
-    if (p.some(isNaN) || p.length > 3) return NaN;
-    return p.reduce((a, b) => a * 60 + b, 0);
+  const g = s.split(/[^0-9]+/).filter(x => x !== '');
+  if (!g.length || g.length > 4) return NaN;
+  const n = g.map(Number), dec = x => Number('0.' + x);
+  const c = [];
+  if (g.length === 1) c.push(n[0]);
+  if (g.length === 2) { c.push(n[0] + dec(g[1])); c.push(n[0] * 60 + n[1]); c.push(n[0] * 3600 + n[1] * 60); }
+  if (g.length === 3) { c.push(n[0] * 60 + n[1] + dec(g[2])); c.push(n[0] * 3600 + n[1] * 60 + n[2]); }
+  if (g.length === 4) c.push(n[0] * 3600 + n[1] * 60 + n[2] + dec(g[3]));
+  /* sans T_ref : lecture « classique » (deux-points = h:min:s ou min:s, point ou virgule = décimales) */
+  const r = num(ref);
+  if (!isFinite(r)) {
+    if (g.length === 2) return /[:'h]/.test(s) ? c[1] : c[0];
+    if (g.length === 3) return /^[^.,]*[:'h][^.,]*[:'h"][^.,]*$/.test(s) && !/[.,]/.test(s) ? c[1] : c[0];
+    return c[0];
   }
-  const n = Number(s); return isNaN(n) ? NaN : n;
+  return c.reduce((a, b) => Math.abs(b - r) < Math.abs(a - r) ? b : a);
 }
+const fdur = x => { if (!isFinite(x)) return ''; const h = Math.floor(x / 3600), m = Math.floor(x % 3600 / 60), sec = x - h * 3600 - m * 60;
+  return (h ? h + ' h ' : '') + (h || m ? m + ' min ' : '') + sec.toFixed(2).replace('.', ',') + ' s'; };
 const fr = (x, d = 2) => isFinite(x) ? x.toFixed(d).replace('.', ',') : '';
 const sg = (x, d = 2) => !isFinite(x) ? '' : (x > 0 ? '+' : x < 0 ? '−' : '') + fr(Math.abs(x), d);
 const fdate = s => { if (!s) return ''; const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s); return m ? `${m[3]}/${m[2]}/${m[1]}` : s; };
@@ -194,7 +208,7 @@ const fdt = ms => { if (!ms) return ''; const d = new Date(ms); return `${p2(d.g
 function compute(d) {
   const U = num(d.u);
   const row = (tref, tlu, emt) => {
-    const r = { tref: num(tref), tlu: parseTime(tlu), emt: num(emt) };
+    const r = { tref: num(tref), tlu: parseTime(tlu, tref), emt: num(emt) };
     r.E = r.tlu - r.tref; r.tot = Math.abs(r.E) + (isFinite(U) ? U : 0);
     r.ok = isFinite(r.E) && isFinite(r.emt) ? r.tot <= r.emt + 1e-9 : null;
     return r;
@@ -441,7 +455,7 @@ function html(m) {
   }).join('') + `<p class="r-foot">${h(m.footer.replace(/ — Page $/, ''))}</p>`;
 }
 
-G.Report = { model, docx, html, compute, parseTime, fr, sg, fdate, fclock, num };
+G.Report = { model, docx, html, compute, parseTime, fr, sg, fdate, fclock, num, fdur };
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
 <script>
@@ -539,12 +553,13 @@ function arm(o) {
 const lbl = { idle: 'Prêt', armed: 'En attente du top de départ', running: 'En cours', done: 'Terminé' };
 function trialHTML(o, key, title) {
   const C = R.compute(D); const r = key === 'L' ? C.long : C.courts[+key];
-  const res = isFinite(r.E) ? `<div class="res"><span>E = <b>${R.sg(r.E)} s</b></span><span>|E| + U = <b>${R.fr(r.tot)} s</b></span>${r.ok === null ? '' : `<span class="${r.ok ? 'ok' : 'nok'}"><b>${r.ok ? 'CONFORME' : 'NON CONFORME'}</b></span>`}${key === 'L' && isFinite(r.perDay) ? `<span>Dérive : <b>${R.sg(r.perDay)} s/j</b></span>` : ''}</div>` : '';
+  const lim = isFinite(r.emt) ? r.emt - (isFinite(C.U) ? C.U : 0) : NaN;
+  const res = isFinite(r.E) ? `<div class="res"><span>Lu : <b>${R.fdur(r.tlu)}</b> (${R.fr(r.tlu)} s)</span><span>E = <b>${R.sg(r.E)} s</b></span><span>|E| + U = <b>${R.fr(r.tot)} s</b></span>${r.ok === null ? '' : `<span class="${r.ok ? 'ok' : 'nok'}"><b>${r.ok ? 'CONFORME' : 'NON CONFORME'}</b></span>`}${key === 'L' && isFinite(r.perDay) ? `<span>Dérive : <b>${R.sg(r.perDay)} s/j</b></span>` : ''}</div>${isFinite(lim) ? `<div class="lim">Conforme si |E| ≤ <b>${R.fr(lim)} s</b> (EMT ${R.fr(r.emt)} s − U ${R.fr(isFinite(C.U) ? C.U : 0)} s)${lim <= 0 ? ' — <b class="nok">impossible : U ≥ EMT, corrige U ou l\'EMT en partie 1</b>' : ''}</div>` : ''}` : (String(o.tlu || '').trim() ? '<div class="res nok">Valeur non reconnue : saisis par exemple 10:00.16 ou 600,16</div>' : '');
   return `<div class="trial ${o.state}"><h4>${title}<span class="st">${lbl[o.state]}${o.start ? ' · départ ' + R.fclock(o.start) : ''}</span></h4>
   <div class="cd" data-cd="${key}"></div>
   <div class="btns">${o.state === 'idle' || o.state === 'done' ? `<button class="pri" data-arm="${key}">${o.state === 'done' ? 'Refaire' : 'Programmer le top'}</button>` : `<button data-cancel="${key}">Annuler</button>`}</div>
   <div class="grid"><label>T_ref (s)<input inputmode="decimal" data-t="${key}" data-f="tref" value="${o.tref}"></label>
-  <label>T_lu, valeur affichée<input inputmode="decimal" data-t="${key}" data-f="tlu" value="${o.tlu}" placeholder="${key === 'L' ? '1:00:00.00' : '10:00.00'}"></label></div>${res}</div>`;
+  <label>T_lu, valeur affichée<input inputmode="text" autocomplete="off" data-t="${key}" data-f="tlu" value="${o.tlu}" placeholder="${key === 'L' ? '1:00:00.00' : '10:00.00'}"></label></div>${res}</div>`;
 }
 function renderTrials() {
   $('#courts').innerHTML = D.courts.map((c, i) => trialHTML(c, String(i), `Essai ${i + 1} — 10 min`)).join('');
@@ -561,6 +576,7 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   const i = e.target; if (i.dataset.t) { obj(i.dataset.t)[i.dataset.f] = i.value; save(); renderTrials(); }
 });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset && e.target.dataset.t) e.target.blur(); });
 
 /* ---- Champs liés ---- */
 const prepTxt = ['État physique vérifié (écran lisible, propre, boutons Start/Stop/Reset OK)', 'Pile vérifiée ou remplacée (batterie faible ou inutilisé depuis plus de 6 mois)', 'Chronomètre stabilisé à température ambiante au moins 30 min', 'Synchronisation horaire de l\'appareil de référence forcée et décalage contrôlé'];
