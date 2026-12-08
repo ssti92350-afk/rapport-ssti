@@ -336,7 +336,9 @@ function model(d, blank) {
   P('En déclenchement manuel (réflexe visuel ou auditif), l\'incertitude liée à l\'opérateur est généralement estimée entre ± 0,15 s et ± 0,30 s par action, soit environ ± 0,3 s à ± 0,4 s cumulés sur un départ et un arrêt.');
   P('Règle de décision : si l\'erreur mesurée |E| augmentée de l\'incertitude d\'essai U reste inférieure ou égale à l\'Erreur Maximale Tolérée (EMT), l\'instrument est déclaré conforme sur ce point.');
   H2('Justification de l\'EMT retenue');
-  P('Le chronomètre sert à mesurer des durées avec une précision à la seconde près. L\'Erreur Maximale Tolérée est donc fixée à ± 1 s, pour les essais de 10 minutes comme pour l\'essai de dérive longue.');
+  P('Domaine d\'utilisation : le chronomètre sert à mesurer des durées de 1 à 10 secondes, avec une précision requise à la seconde près.');
+  P('L\'Erreur Maximale Tolérée est fixée à ± 1 s sur les essais de 10 minutes comme sur l\'essai de dérive longue. Ce critère est plus sévère que le besoin : un écart de 1 s sur 600 s correspond à 0,17 %, soit moins de 0,02 s sur une durée de 10 s. Un instrument conforme à ce critère garantit donc largement la précision à la seconde sur toute sa plage d\'utilisation.');
+  P('Sur des durées aussi courtes, l\'erreur prépondérante est celle de l\'opérateur au départ et à l\'arrêt (environ ± 0,3 à 0,4 s), et non la dérive de l\'instrument. Elle reste inférieure à la précision requise de 1 s.');
   { const e = B ? 1 : num(d.inst.emtCourt), u = B ? 0.4 : R.U;
     P(`Avec une incertitude opérateur U = ± ${fr(u)} s, un point est conforme si l'écart mesuré |E| ne dépasse pas ${fr(e - u)} s (EMT ${fr(e)} s − U ${fr(u)} s).`); }
 
