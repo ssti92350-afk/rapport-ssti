@@ -142,6 +142,7 @@ canvas.sig{width:100%;max-width:400px;aspect-ratio:5/2;border:1.5px dashed var(-
   <div class="verdict" id="verdict">—</div>
   <div class="grid">
     <label>Statut<select data-k="decision.statut"><option value="auto">Automatique (selon les résultats)</option><option value="C">Forcer : CONFORME</option><option value="NC">Forcer : NON CONFORME</option></select></label>
+    <label>N° de constat <i>(attribué à la génération du rapport, modifiable)</i><input data-k="constat" id="constat" autocomplete="off"></label>
     <label>Prochain étalonnage <i>(+12 mois)</i><input type="date" data-k="decision.prochain"></label>
   </div>
   <label style="margin-top:12px">Observations<textarea rows="3" data-k="decision.obs"></textarea></label>
@@ -242,7 +243,9 @@ function model(d, blank) {
 
   blocks.push({ type: 'title', t: 'PROCÉDURE D\'ÉTALONNAGE INTERNE : CHRONOMÈTRE' });
   P(B ? 'Procédure et formulaire d\'enregistrement' : `Enregistrement d'étalonnage — ${v(d.inst.modele, '')} · n° ${v(d.inst.serie, '')}`, { sub: true });
+  P([['Constat n° ', { b: true }], [B ? '[AAAA-CHRONJJMMNN]' : v(d.constat), { b: true }]], { sub: true });
   KV([
+    ['N° de constat', B ? '[AAAA-CHRONJJMMNN] (année, jour, mois, n° du constat dans la journée)' : v(d.constat)],
     ['Référence documentaire', v(d.doc.ref, '[PRO-MET-001]')],
     ['Version', v(d.doc.version, '[1.0]')],
     ['Date d\'application', B ? '[JJ/MM/AAAA]' : v(fdate(d.doc.dateApp))],
@@ -351,7 +354,7 @@ function model(d, blank) {
     { label: 'Signature de l\'opérateur', name: B ? '' : (d.inst.operateur || ''), img: B ? null : d.sig.op },
     { label: 'Visa du Responsable Métrologie / Qualité', name: B ? '' : (d.sig.rqNom || ''), img: B ? null : d.sig.rq }
   ] });
-  return { blocks, footer: `Réf. ${B ? '[PRO-MET-001]' : v(d.doc.ref)} — Version ${B ? '[1.0]' : v(d.doc.version)} — Page ` };
+  return { blocks, footer: `${B ? '' : `Constat n° ${v(d.constat)} — `}Réf. ${B ? '[PRO-MET-001]' : v(d.doc.ref)} — Version ${B ? '[1.0]' : v(d.doc.version)} — Page ` };
 }
 
 /* ---------- Rendu DOCX ---------- */
@@ -477,6 +480,7 @@ const fresh = old => ({
   prep: [false, false, false, false],
   courts: [0, 1, 2].map(() => ({ tref: '600', tlu: '', start: null, state: 'idle' })),
   long: { dureeH: old ? old.long.dureeH : '1', tref: String(3600 * (old ? +old.long.dureeH : 1)), tlu: '', start: null, state: 'idle' },
+  constat: '',
   decision: { statut: 'auto', prochain: addYear(today()), obs: '' },
   sig: { op: null, rq: null, rqNom: old ? old.sig.rqNom : '' }
 });
@@ -592,7 +596,7 @@ $('#prep').innerHTML = prepTxt.map((t, i) => `<label class="chk"><input type="ch
 function fillForm() {
   document.querySelectorAll('[data-k]').forEach(el => { const v = get(el.dataset.k); el.value = v == null ? '' : v; });
   document.querySelectorAll('[data-p]').forEach(el => el.checked = !!D.prep[+el.dataset.p]);
-  loadSig('op'); loadSig('rq'); tempChk(); renderTrials();
+  loadSig('op'); loadSig('rq'); tempChk(); renderTrials(); if (typeof majConstat === 'function') majConstat();
 }
 function tempChk() { const t = R.num(D.inst.temp); const e = $('#tchk'); e.textContent = !isFinite(t) ? '18 à 25 °C' : t >= 18 && t <= 25 ? '✓ dans la plage' : '✗ hors plage 18–25 °C'; e.style.color = !isFinite(t) ? '' : t >= 18 && t <= 25 ? 'var(--ok)' : 'var(--red)'; }
 document.querySelectorAll('[data-k]').forEach(el => el.addEventListener('input', () => {
@@ -600,6 +604,7 @@ document.querySelectorAll('[data-k]').forEach(el => el.addEventListener('input',
   if (el.dataset.k === 'inst.date') { D.decision.prochain = addYear(el.value); $('[data-k="decision.prochain"]').value = D.decision.prochain; }
   if (el.dataset.k === 'long.dureeH' && D.long.state !== 'running') { D.long.tref = String(3600 * +el.value); }
   if (el.dataset.k === 'inst.serie') { const p = parc().find(x => x.serie === el.value); if (p) { D.inst.modele = p.modele; D.inst.resolution = p.resolution; $('[data-k="inst.modele"]').value = p.modele; $('[data-k="inst.resolution"]').value = p.resolution; } }
+  if (el.dataset.k === 'inst.date' && typeof majConstat === 'function') majConstat();
   tempChk(); save(); if (/^(inst\.emt|u$|long\.dureeH|decision\.statut)/.test(el.dataset.k)) renderTrials(); else renderVerdict();
 }));
 document.querySelectorAll('[data-p]').forEach(el => el.addEventListener('change', () => { D.prep[+el.dataset.p] = el.checked; save(); renderVerdict(); }));
@@ -640,11 +645,22 @@ function dl(name, blob) {
   const u = URL.createObjectURL(blob), a = document.createElement('a');
   a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
 }
-const base = () => `Etalonnage_${(D.inst.serie || 'chrono').replace(/[^\w-]+/g, '_')}_${D.inst.date || today()}`;
+/* ---- Numéro de constat : AAAA-CHRONJJMMNN (NN = n° du constat dans la journée) ---- */
+const CONST = 'etalchrono.constats';
+const constats = () => { try { return JSON.parse(localStorage.getItem(CONST)) || []; } catch (e) { return []; } };
+const prefixe = () => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(D.inst.date || today()) || /^(\d{4})-(\d{2})-(\d{2})$/.exec(today()); return `${m[1]}-CHRON${m[3]}${m[2]}`; };
+const nextConstat = () => { const p = prefixe(); const n = constats().filter(x => x.startsWith(p)).map(x => parseInt(x.slice(p.length), 10)).filter(isFinite); return p + String((n.length ? Math.max(...n) : 0) + 1).padStart(2, '0'); };
+const majConstat = () => { const e = $('#constat'); if (e) { e.value = D.constat || ''; e.placeholder = 'Prochain : ' + nextConstat(); } };
+function attribuerConstat() {
+  D.constat = String(D.constat || '').trim() || nextConstat();
+  const l = constats(); if (!l.includes(D.constat)) { l.push(D.constat); try { localStorage.setItem(CONST, JSON.stringify(l.slice(-2000))); } catch (e) {} }
+  save(); majConstat();
+}
+const base = () => D.constat ? `Constat_${D.constat.replace(/[^\w-]+/g, '_')}` : `Etalonnage_${(D.inst.serie || 'chrono').replace(/[^\w-]+/g, '_')}_${D.inst.date || today()}`;
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-$('#bDocx').onclick = () => { savParc(); dl(base() + '.docx', new Blob([R.docx(R.model(D, false))], { type: DOCX })); toast('Rapport Word téléchargé'); };
+$('#bDocx').onclick = () => { attribuerConstat(); savParc(); dl(base() + '.docx', new Blob([R.docx(R.model(D, false))], { type: DOCX })); toast('Rapport Word téléchargé'); };
 $('#bBlank').onclick = () => { dl('Procedure_etalonnage_chronometre_vierge.docx', new Blob([R.docx(R.model(fresh(), true))], { type: DOCX })); };
-$('#bPdf').onclick = () => { savParc(); $('#print').innerHTML = R.html(R.model(D, false)); document.title = base(); setTimeout(() => { try { window.print(); } catch (e) { toast('Impression indisponible ici'); } document.title = 'Étalonnage chronomètre'; }, 50); };
+$('#bPdf').onclick = () => { attribuerConstat(); savParc(); $('#print').innerHTML = R.html(R.model(D, false)); document.title = base(); setTimeout(() => { try { window.print(); } catch (e) { toast('Impression indisponible ici'); } document.title = 'Étalonnage chronomètre'; }, 50); };
 $('#bJson').onclick = () => { savParc(); dl(base() + '.json', new Blob([JSON.stringify(D, null, 1)], { type: 'application/json' })); };
 $('#bOpen').onclick = () => $('#fOpen').click();
 $('#fOpen').onchange = e => { const f = e.target.files[0]; if (!f) return; f.text().then(t => { try { const n = JSON.parse(t); if (!n.inst || !n.courts) throw 0; D = n; save(); fillForm(); toast('Dossier chargé'); } catch (x) { toast('Fichier non reconnu'); } }); e.target.value = ''; };
