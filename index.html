@@ -2114,13 +2114,21 @@ async function refresh(force){const A=window.__gmaoApi;if(!A||loading)return;if(
     try{localStorage.setItem(KEY,JSON.stringify({at,list:M}))}catch(e){}render()}
   catch(e){}finally{loading=false}}
 /* Proposition dans « Information machine » : machines du client saisi, ou parc de prêt pour un rapport de prêt. */
+/* Prochain préventif de la machine (machines_connues() de la GMAO, migration 0066) : planifié à l'agenda,
+   date du dernier rapport, ou dernier préventif + 12 mois. En rouge si dépassé, en orange à moins de 2 mois. */
+const dFr=d=>{const x=/^(\d{4})-(\d{2})-(\d{2})/.exec(d||'');return x?`${x[3]}/${x[2]}/${x[1]}`:''};
+function echeanceHtml(m){if(!('prochain_preventif' in m))return'';const p=m.prochain_preventif;
+  if(!p)return `<span class="ms-ech">Prochain préventif : à définir${m.derniere_intervention?' · dernière intervention le '+dFr(m.derniere_intervention):''}</span>`;
+  const t=new Date();t.setHours(0,0,0,0);const j=Math.round((new Date(p+'T00:00:00')-t)/864e5);
+  const src=m.prochain_source==='agenda'?'planifié':m.prochain_source==='rapport'?'d\'après le dernier rapport':'estimé';
+  return `<span class="ms-ech" style="color:${j<0?'#b42318':j<=60?'#b54708':'#067647'}">${j<0?'Préventif en retard (prévu le '+dFr(p)+')':'Prochain préventif : '+dFr(p)} · ${src}</span>`}
 function render(){if(!M.length){box.hidden=true;return}
   const P=pret(),cn=nz($('client').value);
   const list=P?M.filter(m=>m.pret):(cn?M.filter(m=>!m.pret&&nz(m.organisation)===cn):[]);
   if(!list.length){box.hidden=true;return}
   const cur=nz(sn.value);
   box.innerHTML=`<div class="ms-h"><b>${P?'Soudeuses du parc de prêt (GMAO)':'Machines de ce client dans la GMAO'}</b><span>Touchez une machine pour remplir le fabricant, le modèle, le n° de série et le type</span></div>
-    <div class="ms-l">${list.slice(0,24).map((m,i)=>`<button type="button" class="mach-chip" data-mi="${M.indexOf(m)}" aria-pressed="${!!m.numero_serie&&nz(m.numero_serie)===cur}"><b>${esc(m.modele||'Modèle ?')}${m.numero_serie?' · sn° '+esc(m.numero_serie):''}</b><span>${esc(P?(m.organisation?'chez '+m.organisation:'disponible'):(m.numero_serie?m.source:'modèle connu, n° de série à saisir'))}</span></button>`).join('')}</div>`;
+    <div class="ms-l">${list.slice(0,24).map((m,i)=>`<button type="button" class="mach-chip" data-mi="${M.indexOf(m)}" aria-pressed="${!!m.numero_serie&&nz(m.numero_serie)===cur}"><b>${esc(m.modele||'Modèle ?')}${m.numero_serie?' · sn° '+esc(m.numero_serie):''}</b><span>${esc(P?(m.organisation?'chez '+m.organisation:'disponible'):(m.numero_serie?m.source:'modèle connu, n° de série à saisir'))}</span>${P?'':echeanceHtml(m)}</button>`).join('')}</div>`;
   box.hidden=false}
 function setF(id,v){const e=$(id);if(!e||v==null)return;e.value=String(v);e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))}
 function use(m,withClient){
