@@ -162,7 +162,12 @@ body[data-kind="pret"] #ocrSec,body[data-mtype="bac"] #ocrSec{display:none!impor
 .apx-h{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:8px 12px;background:#fff;border-bottom:1px solid var(--line,#d5dbe3)}
 .apx-h b{font-size:15px}.apx-h span{font-size:12.5px;color:var(--muted,#5b6575)}.apx-h .drop{display:flex;gap:8px;flex-wrap:wrap}
 .apx-b{flex:1;overflow:auto;padding:12px;display:grid;gap:12px;justify-items:center;-webkit-overflow-scrolling:touch}
-.apx-b canvas{background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.35);max-width:100%;height:auto}
+.apx-b canvas{background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.35);height:auto;flex:none}
+.apx-b.zoom{justify-items:start}
+.apx-z{display:flex;gap:4px;align-items:center}.apx-z .btn{padding:7px 10px}.apx-z .btn[aria-pressed="true"]{background:var(--accent,#1f4e79);color:#fff}
+@media (max-width:520px){.bar-in #btnApercu{flex:none;padding:9px 10px}.bar-in #btnApercu .apx-t{display:none}
+ .apx-h{gap:6px;padding:6px 8px}.apx-h>div:first-child{flex-basis:100%}.apx-h b{font-size:14px}.apx-h .btn{padding:6px 9px;font-size:13px}.apx-h .drop,.apx-z{flex-wrap:nowrap;gap:4px}}
+.apx-pj{background:#fff;border-radius:6px;padding:10px 14px;font-size:13px;max-width:900px;width:100%}
 .apx-b .pg{color:#dfe3ea;font-size:12px;text-align:center}
 .modal{position:fixed;inset:0;z-index:30;background:color-mix(in srgb,#000 45%,transparent);display:grid;place-items:center;
   padding-block:calc(16px + env(safe-area-inset-top,0px)) calc(16px + env(safe-area-inset-bottom,0px));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
@@ -278,6 +283,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding-top:4px}
 <div class="bar"><div class="bar-in">
   <div class="bar-title">Rapport d'intervention<small id="barRi">RI n° —</small><small id="draftSt" class="draft-st"></small></div>
   <div class="bar-act"><button class="btn btn-ghost" id="btnReset" type="button">Nouveau rapport</button>
+  <button class="btn btn-ghost" id="btnApercu" type="button" title="Voir le rapport complet tel qu'il sera imprimé, avant de le valider" aria-label="Aperçu du rapport">👁<span class="apx-t"> Aperçu</span></button>
   <button class="btn btn-main" id="btnPdf" type="button">Générer le PDF</button></div>
   <button class="btn btn-ghost" id="btnQuit" type="button" title="Se déconnecter de la GMAO et arrêter" aria-label="Déconnexion"><svg class="pwr" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.05 6.05a8 8 0 1 0 9.9 0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M12 2.5v9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span class="quit-t"> Déconnexion</span></button>
 </div></div>
@@ -2941,20 +2947,31 @@ async function ouvrir(){let doc;const sv=VALID;
   const ov=document.createElement('div');ov.className='apx';ov.setAttribute('role','dialog');ov.setAttribute('aria-label','Aperçu du rapport PDF');
   const n=doc.getNumberOfPages();
   ov.innerHTML=`<div class="apx-h"><div><b>Aperçu du rapport</b><br><span>${n} page${n>1?'s':''} · non validé, rien n'est enregistré ni envoyé</span></div>
-    <div class="drop"><button type="button" class="btn btn-line" data-apx-pdf>Ouvrir le PDF</button><button type="button" class="btn btn-main-in" data-apx-close>Fermer l'aperçu</button></div></div><div class="apx-b"></div>`;
+    <div class="apx-z" role="group" aria-label="Affichage"><button type="button" class="btn btn-line" data-apx-fit="page" aria-pressed="true">Page entière</button><button type="button" class="btn btn-line" data-apx-fit="w" aria-pressed="false">Largeur</button><button type="button" class="btn btn-line" data-apx-z="-1" aria-label="Zoom arrière">−</button><button type="button" class="btn btn-line" data-apx-z="1" aria-label="Zoom avant">+</button></div>
+    <div class="drop"><button type="button" class="btn btn-line" data-apx-pdf>Ouvrir le PDF</button>${!$('valModal').hidden?'':'<button type="button" class="btn btn-line" data-apx-val>Valider ce rapport</button>'}<button type="button" class="btn btn-main-in" data-apx-close>Fermer l'aperçu</button></div></div><div class="apx-b"></div>`;
   document.body.appendChild(ov);document.body.style.overflow='hidden';
-  const body=ov.querySelector('.apx-b'),imgs=await images(doc),w=Math.min(body.clientWidth-24,900),dpr=Math.min(window.devicePixelRatio||1,2);
-  for(let i=0;i<n;i++){const cv=document.createElement('canvas');cv.width=Math.round(w*dpr);cv.height=Math.round(w*dpr*297/210);cv.style.width=w+'px';
-    body.appendChild(cv);const lb=document.createElement('div');lb.className='pg';lb.textContent=`Page ${i+1} / ${n}`;body.appendChild(lb);
+  const body=ov.querySelector('.apx-b'),imgs=await images(doc),w=Math.min(Math.max(body.clientWidth-24,700),1000),dpr=Math.min(window.devicePixelRatio||1,2);let fit='page',zf=1;
+  const lay=()=>{const aw=body.clientWidth-24,ah=body.clientHeight-48,base=fit==='page'?Math.min(aw,ah*210/297):aw,cw=Math.max(120,Math.round(base*zf));
+    body.querySelectorAll('canvas').forEach(c=>c.style.width=cw+'px');body.classList.toggle('zoom',cw>aw+1);
+    ov.querySelectorAll('[data-apx-fit]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.apxFit===fit)))};
+  for(let i=0;i<n;i++){const cv=document.createElement('canvas');cv.width=Math.round(w*dpr);cv.height=Math.round(w*dpr*297/210);
+    body.appendChild(cv);lay();const lb=document.createElement('div');lb.className='pg';lb.textContent=`Page ${i+1} / ${n}`;body.appendChild(lb);
     try{dessinerPage(doc,i,cv,imgs)}catch(e){console.error(e)}
     await new Promise(r=>setTimeout(r,0))}
   Object.values(imgs).forEach(i=>URL.revokeObjectURL(i.src));
-  const fermer=()=>{ov.remove();document.body.style.overflow='';if(urlPdf){URL.revokeObjectURL(urlPdf);urlPdf=null}};
+  {const pj=(typeof DOCS!=='undefined'?DOCS:[]).filter(x=>x&&!x.img);if(pj.length){const el=document.createElement('div');el.className='apx-pj';
+    el.innerHTML='<b>Documents joints au PDF</b> (pièces jointes, visibles en ouvrant le PDF) :<br>'+pj.map(x=>'📎 '+esc(x.name||'document')).join('<br>');body.appendChild(el)}}
+  addEventListener('resize',lay);
+  const fermer=()=>{removeEventListener('resize',lay);ov.remove();document.body.style.overflow='';if(urlPdf){URL.revokeObjectURL(urlPdf);urlPdf=null}};
   ov.addEventListener('click',ev=>{if(ev.target.closest('[data-apx-close]'))fermer();
+    {const f=ev.target.closest('[data-apx-fit]');if(f){fit=f.dataset.apxFit;zf=1;lay();return}
+     const z=ev.target.closest('[data-apx-z]');if(z){zf=Math.min(4,Math.max(.4,zf*(+z.dataset.apxZ>0?1.25:0.8)));lay();return}
+     if(ev.target.closest('[data-apx-val]')){fermer();$('btnPdf').click();return}}
     if(ev.target.closest('[data-apx-pdf]')){if(!urlPdf){doc.setPage(1);for(let i=1;i<=n;i++){doc.setPage(i);doc.saveGraphicsState();doc.setGState(new doc.GState({opacity:.13}));doc.setFont('helvetica','bold');doc.setFontSize(54);doc.setTextColor(180,35,24);doc.text('APERÇU – NON VALIDÉ',30,230,{angle:36});doc.restoreGraphicsState()}
       urlPdf=URL.createObjectURL(doc.output('blob'))}window.open(urlPdf,'_blank')}});
   addEventListener('keydown',function k(e){if(e.key==='Escape'&&ov.isConnected){fermer();removeEventListener('keydown',k)}})}
 $('valApercu').addEventListener('click',ouvrir);
+$('btnApercu').addEventListener('click',ouvrir);
 window.__apercuPdf=ouvrir;
 })();
 </script>
