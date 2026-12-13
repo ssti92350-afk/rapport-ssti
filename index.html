@@ -2192,6 +2192,8 @@ window.__gmaoMachines={refresh,render,list:()=>M,use:m=>use(m,false),canon};
     applyDraft(p);
     if(draftHasContent(cur)){await putPrev(cur);show(cur)}else{await delPrev();bar.hidden=true}
     scheduleDraft();window.scrollTo({top:0});toast('Rapport précédent repris : '+label(p))};
+  /* Au démarrage : si un rapport a été mis de côté sur cet appareil, on le propose (avant, l'encadré disparaissait à la réouverture) */
+  {const chk=()=>{if(!draftReady){setTimeout(chk,150);return}getPrev().then(p=>{if(draftHasContent(p))show(p)}).catch(()=>{})};chk()}
   if(NEW){const go=()=>{if(!draftReady){setTimeout(go,150);return}
       const q=new URLSearchParams(location.search);q.delete('nouveau');history.replaceState(null,'',location.pathname+(q.toString()?'?'+q:''));
       if(draftHasContent(draftData())){newReport();toast('Nouveau rapport : formulaire vide')}};
@@ -3046,9 +3048,9 @@ async function supprimer(cle){const t=await A.token().catch(()=>null);if(!t)retu
   delete envoye[cle];localStorage.setItem(LSK,JSON.stringify(envoye));liste=liste.filter(x=>x.cle!==cle);peindre()}
 const depuis=iso=>{const m=Math.round((Date.now()-Date.parse(iso))/60000);return m<1?'à l\'instant':m<60?`il y a ${m} min`:m<1440?`il y a ${Math.round(m/60)} h`:`le ${new Date(iso).toLocaleDateString('fr-FR')}`};
 const zone=document.createElement('div');zone.id='xferSync';X.box.appendChild(zone);
-function peindre(){const autres=liste.filter(x=>x.appareil!==A.dev);
+function peindre(){/* Les rapports en cours de cet appareil restent listés s'ils ne sont pas celui ouvert (ex. mis de côté par « Nouveau rapport ») */const autres=liste.filter(x=>x.appareil!==A.dev||x.cle!==DID);
   zone.innerHTML=(etat?`<p class="gb-p">${esc(etat)}</p>`:(A.connected()?'<p class="gb-p">Connecté à la GMAO : le rapport en cours passe tout seul sur vos autres appareils (même compte).</p>':'<p class="gb-p">Connectez-vous à la GMAO (encadré « Envoi à la GMAO ») pour que le rapport en cours passe tout seul sur vos autres appareils.</p>'))+
-    (autres.length?`<div class="subh">Rapports en cours sur vos autres appareils</div><div class="att-l">${autres.map(x=>`<div class="att-i"><span><b>${esc(x.numero||'Sans numéro')}</b> · ${esc(x.client||'Client non renseigné')}${x.machine?' · '+esc(x.machine):''}<br><span class="meta">${x.cle===DID?'<b>version plus récente du rapport ouvert</b> · ':''}${esc(x.appareil_nom||'Autre appareil')} · modifié ${esc(depuis(x.maj))}${x.type_rapport?' · '+esc(x.type_rapport):''}</span></span><span><button type="button" class="btn btn-main-in" data-brep="${esc(x.cle)}">Reprendre ici</button> <button type="button" class="link" data-bdel="${esc(x.cle)}">Retirer</button></span></div>`).join('')}</div>`:'')}
+    (autres.length?`<div class="subh">Autres rapports en cours (cet appareil et vos autres appareils)</div><div class="att-l">${autres.map(x=>`<div class="att-i"><span><b>${esc(x.numero||'Sans numéro')}</b> · ${esc(x.client||'Client non renseigné')}${x.machine?' · '+esc(x.machine):''}<br><span class="meta">${x.cle===DID?'<b>version plus récente du rapport ouvert</b> · ':''}${x.appareil===A.dev?'Cet appareil (mis de côté)':esc(x.appareil_nom||'Autre appareil')} · modifié ${esc(depuis(x.maj))}${x.type_rapport?' · '+esc(x.type_rapport):''}</span></span><span><button type="button" class="btn btn-main-in" data-brep="${esc(x.cle)}">Reprendre ici</button> <button type="button" class="link" data-bdel="${esc(x.cle)}">Retirer</button></span></div>`).join('')}</div>`:'')}
 zone.addEventListener('click',async ev=>{const rp=ev.target.closest('[data-brep]'),dl=ev.target.closest('[data-bdel]');
   if(dl){if(!dl.dataset.armed){dl.dataset.armed=1;dl.textContent='Confirmer le retrait';setTimeout(()=>{if(dl.isConnected){delete dl.dataset.armed;dl.textContent='Retirer'}},4000);return}supprimer(dl.dataset.bdel);return}
   if(!rp)return;const cle=rp.dataset.brep;
