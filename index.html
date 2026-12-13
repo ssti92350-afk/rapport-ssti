@@ -2673,6 +2673,17 @@ $('typeSel').addEventListener('click',ev=>{if(!ev.target.closest('[data-type]'))
 {const nr=window.newReport;window.newReport=function(){nr.apply(this,arguments);AUTOQ=new Set();setTimeout(()=>auto(true),0)}}
 setTimeout(()=>{if(!sel.size)auto(true)},0);
 renderEq();
+/* Rapport repris sur un autre appareil : la liste des appareils de mesure est propre à chaque appareil.
+   On garde donc dans le rapport en cours la fiche des appareils cochés ; à la reprise, un appareil absent est retrouvé
+   par son n° de série, sinon ajouté aux appareils enregistrés, puis coché. */
+{const dd=draftData;draftData=function(){const d=dd();return{...d,eqSel:EQ.filter(e=>sel.has(e.id)).map(e=>({...e}))}}}
+{const ad=applyDraft;applyDraft=function(d){if(d&&Array.isArray(d.eqSel)&&d.eqSel.length){const map={};let added=false;
+    const norm=v=>String(v||'').replace(/\s+/g,'').toLowerCase();
+    d.eqSel.forEach(x=>{let e=EQ.find(y=>y.id===x.id&&norm(y.s)===norm(x.s)&&norm(y.n)===norm(x.n))||(x.s&&EQ.find(y=>norm(y.s)===norm(x.s)));
+      if(!e){e={...x};if(EQ.some(y=>y.id===e.id))e.id='e'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);EQ.push(e);added=true}
+      map[x.id]=e.id});
+    if(added)save();d={...d,sel:(d.sel||[]).map(id=>map[id]||id)}}
+  return ad(d)}}
 })();
 </script>
 <script>
