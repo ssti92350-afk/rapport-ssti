@@ -2984,7 +2984,7 @@ box.innerHTML=`<div class="gb-h"><b>📲 Continuer sur un autre appareil</b></di
   <p class="gb-p">Commencé sur le téléphone, terminé sur l'ordinateur (ou l'inverse) : « Envoyer » crée un fichier avec tout le rapport en cours (photos et signatures comprises) à s'envoyer par e-mail, WhatsApp, Drive… ; sur l'autre appareil, ouvrez le rapport puis « Reprendre ».</p>
   <div class="gb-a"><button type="button" class="btn btn-main-in" id="xferOut">📤 Envoyer le rapport en cours</button><button type="button" class="btn btn-line" id="xferIn">📥 Reprendre un rapport reçu</button></div>`;
 ($('gmaoBox')||$('histDet')).after(box);
-const fin=document.createElement('input');fin.type='file';fin.accept='.json,.ssti,application/json';fin.hidden=true;document.body.appendChild(fin);
+const fin=document.createElement('input');fin.type='file';/* Pas de filtre : sur téléphone, un .json reçu par WhatsApp, e-mail ou Drive est souvent grisé par le filtre ; le contenu est vérifié à l'ouverture */fin.hidden=true;document.body.appendChild(fin);
 $('xferOut').onclick=async function(){const d=draftData();if(!draftHasContent(d)){toast('Le rapport en cours est vide : rien à envoyer.');return}
   const b=this,t=b.textContent;b.disabled=true;b.textContent='Préparation…';
   try{let hist=null,gid=null;
