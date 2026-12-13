@@ -1540,12 +1540,13 @@ async function saveDraft(){if(!draftReady)return;clearTimeout(draftTimer);draftT
     catch(e2){$('draftSt').textContent='Enregistrement automatique indisponible'}}}
 /* Copie immédiate à chaque saisie (sans photos ni documents) : rien n'est perdu même si l'appareil coupe l'appli d'un coup */
 let sigCache=[null,null];
-function saveLight(d){try{d=d||draftData();localStorage.setItem('ssti_brouillon',JSON.stringify({...d,PHOTOS:[],DOCS:[],OCRP:[],light:true}))}catch(e){}}
+const famLight=F=>{const o={};Object.entries(F||{}).forEach(([k,v])=>{o[k]={...v,PHOTOS:[],DOCS:[],OCRP:[],sigs:[]}});return o};
+function saveLight(d){try{d=d||draftData();localStorage.setItem('ssti_brouillon',JSON.stringify({...d,PHOTOS:[],DOCS:[],OCRP:[],FAM:famLight(d.FAM),light:true}))}catch(e){}}
 function scheduleDraft(){if(!draftReady)return;saveLight();clearTimeout(draftTimer);draftTimer=setTimeout(saveDraft,700)}
 async function clearDraft(){try{await idbDo('readwrite',st=>st.delete(DRAFT_KEY))}catch(e){}try{localStorage.removeItem('ssti_brouillon')}catch(e){}$('draftSt').textContent=''}
 async function readDraft(){let a=null,b=null;try{a=await idbDo('readonly',st=>st.get(DRAFT_KEY))}catch(e){}
   try{b=JSON.parse(localStorage.getItem('ssti_brouillon'))}catch(e){}
-  if(b&&(!a||b.savedAt>a.savedAt))return{...b,PHOTOS:(a&&a.PHOTOS)||[],DOCS:(a&&a.DOCS)||[],OCRP:(a&&a.OCRP)||[]};return a||b}
+  if(b&&(!a||b.savedAt>a.savedAt))return{...b,PHOTOS:(a&&a.PHOTOS)||[],DOCS:(a&&a.DOCS)||[],OCRP:(a&&a.OCRP)||[],FAM:(a&&a.FAM)||b.FAM};return a||b}
 ['input','change','click','pointerup'].forEach(t=>document.addEventListener(t,scheduleDraft));
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveDraft()});
 addEventListener('pagehide',saveDraft);
@@ -2979,6 +2980,7 @@ const b64=u=>{let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode(.
 const unb64=t=>{const s=atob(t),o=new Uint8Array(s.length);for(let i=0;i<s.length;i++)o[i]=s.charCodeAt(i);return o};
 const docsOut=a=>(a||[]).map(x=>x&&x.bytes?{...x,bytes:undefined,b64:b64(x.bytes instanceof Uint8Array?x.bytes:new Uint8Array(x.bytes))}:x);
 const docsIn=a=>(a||[]).map(x=>x&&x.b64?{...x,b64:undefined,bytes:unb64(x.b64)}:x);
+const famDocs=(F,fn)=>{if(!F)return F;const o={};Object.entries(F).forEach(([k,v])=>{o[k]={...v,DOCS:fn(v&&v.DOCS)}});return o};
 const box=document.createElement('div');box.className='gmao-box';box.id='xferBox';
 box.innerHTML=`<div class="gb-h"><b>📲 Continuer sur un autre appareil</b></div>
   <p class="gb-p">Commencé sur le téléphone, terminé sur l'ordinateur (ou l'inverse) : « Envoyer » crée un fichier avec tout le rapport en cours (photos et signatures comprises) à s'envoyer par e-mail, WhatsApp, Drive… ; sur l'autre appareil, ouvrez le rapport puis « Reprendre ».</p>
@@ -2989,7 +2991,7 @@ $('xferOut').onclick=async function(){const d=draftData();if(!draftHasContent(d)
   const b=this,t=b.textContent;b.disabled=true;b.textContent='Préparation…';
   try{let hist=null,gid=null;
     if(d.cur&&d.cur.id){const r=HIST.find(x=>x.id===d.cur.id);if(r){hist={...r,data:{...r.data,DOCS:docsOut(r.data&&r.data.DOCS)}};try{gid=await window.__gmaoSync.uuidFor(r.id)}catch(e){}}}
-    const pack={ssti:'rapport-en-cours',v:1,at:Date.now(),draft:{...d,DOCS:docsOut(d.DOCS)},hist,gid};
+    const pack={ssti:'rapport-en-cours',v:1,at:Date.now(),draft:{...d,DOCS:docsOut(d.DOCS),FAM:famDocs(d.FAM,docsOut)},hist,gid};
     const nom=(['Rapport en cours',riVal()||'',$('client').value.trim(),$('sn').value.trim()?'sn '+$('sn').value.trim():''].filter(Boolean).join(' ')).replace(/[\\/:*?"<>|]+/g,'-').slice(0,90)+'.ssti.json';
     const blob=new Blob([JSON.stringify(pack)],{type:'application/json'}),file=new File([blob],nom,{type:'application/json'});
     if(matchMedia('(pointer:coarse)').matches&&navigator.canShare&&navigator.canShare({files:[file]})){
@@ -3004,7 +3006,7 @@ $('xferIn').onclick=function(){const d=draftData();
   if(draftHasContent(d)&&!armed){armed=true;this.textContent='Confirmer : le rapport en cours sera mis de côté';setTimeout(()=>{armed=false;$('xferIn').textContent='📥 Reprendre un rapport reçu'},5000);return}
   armed=false;this.textContent='📥 Reprendre un rapport reçu';fin.click()};
 async function reprendre(pack){if(!pack||pack.ssti!=='rapport-en-cours'||!pack.draft)throw new Error('ce fichier n\'est pas un rapport SSTI en cours');
-    const d={...pack.draft,DOCS:docsIn(pack.draft.DOCS)};
+    const d={...pack.draft,DOCS:docsIn(pack.draft.DOCS),FAM:famDocs(pack.draft.FAM,docsIn)};
     if(pack.hist&&pack.hist.id){const h={...pack.hist,data:{...pack.hist.data,DOCS:docsIn(pack.hist.data&&pack.hist.data.DOCS)}},old=HIST.find(x=>x.id===h.id);
       if(!old||old.updatedAt<=h.updatedAt){await idbDo('readwrite',st=>st.put(h,h.id),'h');await loadHist()}
       if(pack.gid){try{const m=JSON.parse(localStorage.getItem('ssti_uuid_map')||'{}');m[h.id]=pack.gid;localStorage.setItem('ssti_uuid_map',JSON.stringify(m))}catch(e){}}
@@ -3017,7 +3019,36 @@ fin.addEventListener('change',async()=>{const f=fin.files[0];fin.value='';if(!f)
   try{await reprendre(JSON.parse(await f.text()))}catch(e){toast('Reprise impossible : '+((e&&e.message)||'fichier illisible'))}});
 window.__xfer={pack:async d=>{let hist=null,gid=null;
     if(d.cur&&d.cur.id){const r=HIST.find(x=>x.id===d.cur.id);if(r){hist={...r,data:{...r.data,DOCS:docsOut(r.data&&r.data.DOCS)}};try{gid=await window.__gmaoSync.uuidFor(r.id)}catch(e){}}}
-    return{ssti:'rapport-en-cours',v:1,at:Date.now(),draft:{...d,DOCS:docsOut(d.DOCS)},hist,gid}},reprendre,box};
+    return{ssti:'rapport-en-cours',v:1,at:Date.now(),draft:{...d,DOCS:docsOut(d.DOCS),FAM:famDocs(d.FAM,docsOut)},hist,gid}},reprendre,box};
+})();
+</script>
+<script>
+/* ===== Chaque type de machine garde ses propres informations =====
+   Défilement, impulsion, fabrication sachets, autre soudeuse et bac à ultrasons : en changeant de type, la machine,
+   la demande, les contrôles, les mesures, les photos, les documents, les remarques, la conclusion, les signatures,
+   la partie interne et le n° de rapport restent avec leur type. Seuls le client, la date et le nom du technicien sont communs.
+   En revenant à un type déjà rempli, on retrouve ce qui y avait été saisi. Rien d'un autre type n'apparaît dans le PDF. */
+(()=>{
+const SHARED=['client','contact','adresse','cpville','pays','date','techNom'];
+let FAM={};
+{const dd=draftData;draftData=function(){const d=dd(),F={...FAM};delete F[d.type];return{...d,FAM:F}}}
+{const ad=applyDraft;applyDraft=function(d){FAM=(d&&d.FAM&&typeof d.FAM==='object')?{...d.FAM}:{};if(d&&d.type)delete FAM[d.type];return ad(d)}}
+{const nr=window.newReport;window.newReport=function(){const r=nr.apply(this,arguments);FAM={};scheduleDraft();return r}}
+const garBox=()=>{const g=$('garBox');if(g)g.hidden=!$('garantie').checked};
+/* Avant le changement : on range le type quitté et on vide ce qui lui est propre */
+$('typeSel').addEventListener('click',ev=>{const b=ev.target.closest('[data-type]');if(!b||b.dataset.type===type||!TYPES[b.dataset.type])return;
+  const snap=draftData();delete snap.FAM;FAM[type]=snap;
+  draftFields().forEach(e=>{if(!SHARED.includes(e.id))resetField(e)});
+  choices={};sel.clear();PHOTOS=[];DOCS=[];IPARTS=[];AUTO.clear();OCR_DOUTES=[];OCRP=[];pads.forEach(p=>p.clear());
+  VALID=null;CUR=null;riSaved='';nextManual=false},true);
+/* Après le changement : on reprend ce qui avait été saisi pour ce type, sinon un rapport vierge (client gardé) */
+$('typeSel').addEventListener('click',ev=>{const b=ev.target.closest('[data-type]');if(!b||b.dataset.type!==type)return;
+  const s=FAM[type];
+  if(s){delete FAM[type];const cur=draftData(),f={...(s.f||{})};SHARED.forEach(k=>{if(cur.f&&k in cur.f)f[k]=cur.f[k]});
+    try{applyDraft({...s,type,f,MES,OTHERS,FAM:{...FAM},did:cur.did})}catch(e){console.error(e)}}
+  else{renderMedia();renderParts();renderEq();document.querySelector('[data-key="conforme"]').innerHTML=chipsHTML('conforme','ok');syncRi();renderPrev();
+    if(typeof renderEdit==='function')renderEdit()}
+  garBox();saveDraft()});
 })();
 </script>
 <script>
