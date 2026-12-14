@@ -1118,8 +1118,9 @@ function buildPdf(){
   if(!used.length){doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(150);doc.text('Aucun appareil sélectionné',IX,y+4);y+=7}
   used.forEach((e,i)=>{pageCheck(11);if(i){doc.setDrawColor(...LINE);doc.line(IX,y,IX+IW,y)}
     doc.setFont('helvetica','bold');doc.setFontSize(9.5);doc.setTextColor(...FG);doc.text(e.n,IX,y+4.6);
-    doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...MUTED);doc.text(`Sn° ${e.s}  ·  cert. n° ${e.c}`,IX,y+8.6);
-    if(e.e){const s=status(e);pill(s.txt,s.k,IX+IW,y+3)}y+=11});
+    /* Bac à ultrasons : type d'appareil et n° de série seulement (ni n° de certificat, ni validité) */
+    doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...MUTED);doc.text(type==='bac'?`Sn° ${e.s}`:`Sn° ${e.s}  ·  cert. n° ${e.c}`,IX,y+8.6);
+    if(e.e&&type!=='bac'){const s=status(e);pill(s.txt,s.k,IX+IW,y+3)}y+=11});
   close();
   const GAR=$('garantie').checked;
   open(nn(),'Demande formulée');fields([['Défaut signalé',v('defSig')],['Défaut constaté',v('defCons')],...(GAR?[['Intervention sous garantie','OUI']]:[])],GAR?3:2);close();
