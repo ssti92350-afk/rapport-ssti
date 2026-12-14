@@ -3056,6 +3056,7 @@ const garBox=()=>{const g=$('garBox');if(g)g.hidden=!$('garantie').checked};
 /* Avant le changement : on range le type quitté et on vide ce qui lui est propre */
 $('typeSel').addEventListener('click',ev=>{const b=ev.target.closest('[data-type]');if(!b||b.dataset.type===type||!TYPES[b.dataset.type])return;
   const snap=draftData();delete snap.FAM;FAM[type]=snap;
+  if(draftHasContent(snap))setTimeout(()=>toast(`Rapport « ${TYPES[snap.type]?.nom||snap.type} » mis de côté : choisissez à nouveau ce type de machine pour le retrouver.`),400);
   draftFields().forEach(e=>{if(!SHARED.includes(e.id))resetField(e)});
   choices={};sel.clear();PHOTOS=[];DOCS=[];IPARTS=[];AUTO.clear();OCR_DOUTES=[];OCRP=[];pads.forEach(p=>p.clear());
   VALID=null;CUR=null;riSaved='';nextManual=false},true);
@@ -3063,7 +3064,7 @@ $('typeSel').addEventListener('click',ev=>{const b=ev.target.closest('[data-type
 $('typeSel').addEventListener('click',ev=>{const b=ev.target.closest('[data-type]');if(!b||b.dataset.type!==type)return;
   const s=FAM[type];
   if(s){delete FAM[type];const cur=draftData(),f={...(s.f||{})};SHARED.forEach(k=>{if(cur.f&&k in cur.f)f[k]=cur.f[k]});
-    try{applyDraft({...s,type,f,MES,OTHERS,FAM:{...FAM},did:cur.did})}catch(e){console.error(e)}}
+    try{applyDraft({...s,type,f,MES,OTHERS,FAM:{...FAM},did:cur.did})}catch(e){console.error(e)}setTimeout(()=>toast(`Rapport « ${TYPES[type].nom} » repris tel que vous l'aviez laissé.`),400)}
   else{renderMedia();renderParts();renderEq();document.querySelector('[data-key="conforme"]').innerHTML=chipsHTML('conforme','ok');syncRi();renderPrev();
     if(typeof renderEdit==='function')renderEdit()}
   garBox();saveDraft()});
