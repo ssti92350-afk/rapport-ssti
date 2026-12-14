@@ -1035,7 +1035,7 @@ function renderMedia(){
   $('photoList').innerHTML=PHOTOS.map((p,i)=>`<figure class="thumb" style="margin:0"><img src="${p.src}" alt="Photo ${i+1}"><div class="ti">
     <input id="cap_${p.id}" data-cap="${p.id}" placeholder="Légende (ex. téflon usé)" value="${esc(p.cap)}"><button class="btn btn-line" type="button" data-delp="${p.id}">Retirer</button></div></figure>`).join('');
   $('photoEmpty').hidden=PHOTOS.length>0;
-  $('docList').innerHTML=DOCS.map(d=>`<div class="doc"><span class="d"><b>${esc(d.name)}</b><span>${d.line?esc(d.line)+' · ':''}${d.img?'Image – imprimée pleine page en annexe':'Intégré en pièce jointe du PDF'} · ${kb(d.size)}</span></span>
+  $('docList').innerHTML=DOCS.map(d=>`<div class="doc"><span class="d"><b>${esc(d.name)}</b><span>${d.line?esc(d.line)+' · ':''}${d.img?'Image – imprimée pleine page en annexe':isPdfDoc(d)?'PDF – pages ajoutées à la suite du rapport':'Intégré en pièce jointe du PDF'} · ${kb(d.size)}</span></span>
     <button class="btn btn-line" type="button" data-deld="${d.id}">Retirer</button></div>`).join('');
   $('docEmpty').hidden=DOCS.length>0}
 $('photoIn').addEventListener('change',async ev=>{const fs=[...ev.target.files];ev.target.value='';let bad=0;
@@ -1218,11 +1218,11 @@ function buildPdf(){
   if(DOCS.length){doc.addPage();y=14;open(nn(),'Documents joints ('+DOCS.length+')');
     DOCS.forEach((d,i)=>{pageCheck(9);if(i){doc.setDrawColor(...LINE);doc.line(IX,y,IX+IW,y)}
       doc.setFont('helvetica','bold');doc.setFontSize(9.5);doc.setTextColor(...FG);doc.text(doc.splitTextToSize(`${i+1}. ${d.name}`+(d.line?` (${d.line})`:''),IW-72)[0],IX+7,y+5.2);
-      doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...MUTED);doc.text(d.img?'image en annexe pleine page':'fichier intégré – voir les pièces jointes du PDF',IX+IW,y+5.2,{align:'right'});
-      if(!d.img)doc.attachFile(d.name,d.bytes,d.mime,IX+0.5,y+1.5);y+=8});
+      doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...MUTED);doc.text(d.img?'image en annexe pleine page':(isPdfDoc(d)&&!PDF_NOMERGE.has(d.id))?'pages ajoutées à la suite du rapport':'fichier intégré – voir les pièces jointes du PDF',IX+IW,y+5.2,{align:'right'});
+      if(!d.img&&!(isPdfDoc(d)&&!PDF_NOMERGE.has(d.id)))doc.attachFile(d.name,d.bytes,d.mime,IX+0.5,y+1.5);y+=8});
     y+=2;doc.setFontSize(8);doc.setTextColor(...MUTED);doc.setFont('helvetica','italic');
-    const nt=doc.splitTextToSize("Les fichiers intégrés s'ouvrent depuis le panneau « Pièces jointes » d'Adobe Acrobat Reader ou en cliquant sur le trombone. Certains lecteurs de navigateur ne les affichent pas.",IW);
-    pageCheck(nt.length*3.8+2);doc.text(nt,IX,y+3,{lineHeightFactor:1.3});y+=nt.length*3.8+1;close();
+    if(DOCS.some(d=>!d.img&&!(isPdfDoc(d)&&!PDF_NOMERGE.has(d.id)))){const nt=doc.splitTextToSize("Les fichiers intégrés s'ouvrent depuis le panneau « Pièces jointes » d'Adobe Acrobat Reader ou en cliquant sur le trombone. Certains lecteurs de navigateur ne les affichent pas.",IW);
+    pageCheck(nt.length*3.8+2);doc.text(nt,IX,y+3,{lineHeightFactor:1.3});y+=nt.length*3.8+1}close();
     DOCS.filter(d=>d.img).forEach(d=>{doc.addPage();y=14;open('↳','Document – '+d.name);const maxH=BOT-y-3;let w=IW,h=w*d.h/d.w;if(h>maxH){h=maxH;w=h*d.w/d.h}
       doc.addImage(d.src,'JPEG',IX+(IW-w)/2,y,w,h);doc.setDrawColor(...LINE);doc.rect(IX+(IW-w)/2,y,w,h);y+=h;close()})}
   /* Pied de page centré comme dans le formulaire, numéro de page à droite */
@@ -1279,9 +1279,28 @@ $('btnPdf').onclick=()=>valReport();
 $('valGo').onclick=async function(){const now=new Date();
   VALID={nom:$('valNom').value.trim(),date:`${String(now.getDate()).padStart(2,'0')}.${String(now.getMonth()+1).padStart(2,'0')}.${now.getFullYear()} à ${String(now.getHours()).padStart(2,'0')}h${String(now.getMinutes()).padStart(2,'0')}`};
   $('valModal').hidden=true;await genPdf.call($('btnPdf'))};
+/* ===== PDF final : les pages des documents PDF joints sont ajoutées à la suite du rapport =====
+   (pdf-lib, chargé seulement quand il y a un PDF joint ; disponible hors connexion). Un PDF joint illisible (protégé, abîmé)
+   reste intégré en pièce jointe, comme les fichiers Word, Excel… */
+const isPdfDoc=d=>!!d&&!d.img&&(/pdf/i.test(d.mime||'')||/\.pdf$/i.test(d.name||''));
+let PDF_NOMERGE=new Set();
+function loadPdfLib(){return window.PDFLib?Promise.resolve(window.PDFLib):new Promise((ok,ko)=>{const sc=document.createElement('script');sc.src='./pdf-lib.min.js';sc.onload=()=>ok(window.PDFLib);sc.onerror=()=>ko(new Error('pdf-lib indisponible'));document.head.appendChild(sc)})}
+async function pdfFinal(doc,rebuild){
+  const pdfs=DOCS.filter(d=>isPdfDoc(d)&&!PDF_NOMERGE.has(d.id));if(!pdfs.length)return doc.output('blob');
+  let L;try{L=await loadPdfLib()}catch(e){pdfs.forEach(d=>PDF_NOMERGE.add(d.id));try{return (rebuild?rebuild():buildPdf()).output('blob')}finally{PDF_NOMERGE=new Set()}}
+  const main=await L.PDFDocument.load(doc.output('arraybuffer')),font=await main.embedFont(L.StandardFonts.Helvetica),bad=[];
+  const ri=(typeof riVal==='function'&&riVal())||'';
+  for(const d of pdfs){try{const src=await L.PDFDocument.load(new Uint8Array(d.bytes),{ignoreEncryption:true});
+      const pages=await main.copyPages(src,src.getPageIndices());
+      pages.forEach((pg,k)=>{main.addPage(pg);try{const {width,height}=pg.getSize(),t=`Document joint : ${d.name}${ri?' – RI n° '+ri:''} – page ${k+1}/${pages.length}`;
+        const safe=t.replace(/[^\x20-\x7E -ÿ–’]/g,'?');pg.drawText(safe,{x:18,y:height-12,size:7,font,color:L.rgb(.45,.45,.45),maxWidth:width-36})}catch(e){}})}
+    catch(e){console.error(e);bad.push(d)}}
+  if(bad.length){bad.forEach(d=>PDF_NOMERGE.add(d.id));try{const again=(rebuild?rebuild():buildPdf());return await pdfFinal(again,rebuild)}finally{PDF_NOMERGE=new Set()}}
+  return new Blob([await main.save()],{type:'application/pdf'})}
+window.pdfFinal=pdfFinal;
 async function genPdf(){
   const b=this;b.disabled=true;b.textContent='Création…';
-  try{const doc=buildPdf(),name=fileName(),blob=doc.output('blob');
+  try{const doc=buildPdf(),name=fileName(),blob=await pdfFinal(doc);
     if(downloads){try{await downloads.save({filename:name,data:blob});toast('PDF enregistré : '+name)}
       catch(e){toast(e?.code==='declined'?'Enregistrement annulé.':'Impossible d\'enregistrer le PDF ici.')}}
     else{/* Version installée / hors ligne : partage sur mobile, téléchargement sur PC */
@@ -3007,15 +3026,15 @@ async function ouvrir(){let doc;const sv=VALID;
     await new Promise(r=>setTimeout(r,0))}
   Object.values(imgs).forEach(i=>URL.revokeObjectURL(i.src));
   {const pj=(typeof DOCS!=='undefined'?DOCS:[]).filter(x=>x&&!x.img);if(pj.length){const el=document.createElement('div');el.className='apx-pj';
-    el.innerHTML='<b>Documents joints au PDF</b> (pièces jointes, visibles en ouvrant le PDF) :<br>'+pj.map(x=>'📎 '+esc(x.name||'document')).join('<br>');body.appendChild(el)}}
+    el.innerHTML='<b>Documents joints</b> (visibles avec « Ouvrir le PDF ») :<br>'+pj.map(x=>'📎 '+esc(x.name||'document')+(isPdfDoc(x)?' – pages ajoutées à la suite du rapport':' – intégré en pièce jointe du PDF')).join('<br>');body.appendChild(el)}}
   addEventListener('resize',lay);
   const fermer=()=>{removeEventListener('resize',lay);ov.remove();document.body.style.overflow='';if(urlPdf){URL.revokeObjectURL(urlPdf);urlPdf=null}};
-  ov.addEventListener('click',ev=>{if(ev.target.closest('[data-apx-close]'))fermer();
+  ov.addEventListener('click',async ev=>{if(ev.target.closest('[data-apx-close]'))fermer();
     {const f=ev.target.closest('[data-apx-fit]');if(f){fit=f.dataset.apxFit;zf=1;lay();return}
      const z=ev.target.closest('[data-apx-z]');if(z){zf=Math.min(4,Math.max(.4,zf*(+z.dataset.apxZ>0?1.25:0.8)));lay();return}
      if(ev.target.closest('[data-apx-val]')){fermer();$('btnPdf').click();return}}
-    if(ev.target.closest('[data-apx-pdf]')){if(!urlPdf){doc.setPage(1);for(let i=1;i<=n;i++){doc.setPage(i);doc.saveGraphicsState();doc.setGState(new doc.GState({opacity:.13}));doc.setFont('helvetica','bold');doc.setFontSize(54);doc.setTextColor(180,35,24);doc.text('APERÇU – NON VALIDÉ',30,230,{angle:36});doc.restoreGraphicsState()}
-      urlPdf=URL.createObjectURL(doc.output('blob'))}window.open(urlPdf,'_blank')}});
+    if(ev.target.closest('[data-apx-pdf]')){const w=window.open('','_blank');if(!urlPdf){doc.setPage(1);for(let i=1;i<=n;i++){doc.setPage(i);doc.saveGraphicsState();doc.setGState(new doc.GState({opacity:.13}));doc.setFont('helvetica','bold');doc.setFontSize(54);doc.setTextColor(180,35,24);doc.text('APERÇU – NON VALIDÉ',30,230,{angle:36});doc.restoreGraphicsState()}
+      urlPdf=URL.createObjectURL(await pdfFinal(doc))}if(w)w.location.href=urlPdf;else window.open(urlPdf,'_blank')}});
   addEventListener('keydown',function k(e){if(e.key==='Escape'&&ov.isConnected){fermer();removeEventListener('keydown',k)}})}
 $('valApercu').addEventListener('click',ouvrir);
 $('btnApercu').addEventListener('click',ouvrir);

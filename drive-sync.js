@@ -28,7 +28,7 @@ const res=await upload(item.payload);if(res&&res.conserve){const rec=(typeof HIS
 catch(e){paint('Drive : '+e.message);}finally{busy=false;}}
 const original=saveHist;
 saveHist=async function(){await original.apply(this,arguments);if(!CUR||!VALID)return;const rec=HIST.find(r=>r.id===CUR.id);if(!rec)return;
-try{const id=await __gmaoSync.uuidFor(rec.id);if(done[id]===rec.updatedAt)return;const blob=buildPdf().output('blob');const pdfBase64=await new Promise((ok,ko)=>{const reader=new FileReader();reader.onload=()=>ok(String(reader.result).split(',')[1]);reader.onerror=()=>ko(reader.error);reader.readAsDataURL(blob);});queue[rec.id]={version:rec.updatedAt,payload:{id,updatedAt:new Date(rec.updatedAt).toISOString(),pdfBase64}};save();}
+try{const id=await __gmaoSync.uuidFor(rec.id);if(done[id]===rec.updatedAt)return;const doc=buildPdf(),blob=window.pdfFinal?await window.pdfFinal(doc):doc.output('blob');const pdfBase64=await new Promise((ok,ko)=>{const reader=new FileReader();reader.onload=()=>ok(String(reader.result).split(',')[1]);reader.onerror=()=>ko(reader.error);reader.readAsDataURL(blob);});queue[rec.id]={version:rec.updatedAt,payload:{id,updatedAt:new Date(rec.updatedAt).toISOString(),pdfBase64}};save();}
 catch(e){paint('Préparation Drive impossible : '+e.message);}};
 const retry=document.createElement('button');retry.type='button';retry.className='btn btn-line';retry.textContent='Réessayer le rangement Drive';notice.after(retry);retry.onclick=async()=>{await __gmaoSync.syncNow(true);await drain();};
 addEventListener('online',drain);setInterval(drain,10000);paint();setTimeout(drain,3000);
