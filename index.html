@@ -84,6 +84,7 @@ input::placeholder,textarea::placeholder{color:color-mix(in srgb,var(--muted) 70
 .row .t{flex:1;min-width:170px}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{font:inherit;font-size:13px;font-weight:500;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--muted);cursor:pointer;min-height:34px}
+.tcm .chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--surface)}
 .chip[aria-pressed="true"].c{background:var(--ok);border-color:var(--ok);color:var(--surface)}
 .chip[aria-pressed="true"].r{background:var(--repl);border-color:var(--repl);color:var(--surface)}
 .chip[aria-pressed="true"].n{background:var(--na);border-color:var(--na);color:var(--surface)}
@@ -957,16 +958,25 @@ let MES={};
 function newEmb(t){return TYPES[t].champs.map(([,d,,com])=>com?null:d)}
 function initMes(){MES={};Object.keys(TYPES).forEach(t=>MES[t]={emb:[newEmb(t)],com:TYPES[t].champs.map(([,d,,com])=>com?d:null)})}
 initMes();
+/* Impulsion : refroidissement en temps (s) ou en température (°C), au choix pour chaque emballage (selon le client) */
+const TC_IMP='tc – temps de refroidissement (s)',TC_IMP_T='tc – température de refroidissement (°C)';
+const tcTemp=b=>type==='impul'&&choices['impul|tcm|'+b]==='temp';
+const tcLabel=(c,b)=>c[0]===TC_IMP&&tcTemp(b)?[TC_IMP_T,'°C']:[c[0],c[2]];
 function mesHTML(){const t=TYPES[type],S=MES[type],inp=(id,l,val,i,attr)=>`<div class="f"><label for="${id}">${esc(l)}</label><input id="${id}" class="mono" value="${esc(val??'')}" ${attr} inputmode="${i&&(t.champs[i][2]||t.champs[i][4]==='num')?'decimal':'text'}" ${i?'':`placeholder="${esc(t.blocPh||'BOP, ULTRA…')}"`}></div>`;const BL=t.bloc||'Emballage';
   const com=t.champs.map((c,i)=>c[3]?inp(`mc_${type}_${i}`,c[0],S.com[i],i,`data-com="${i}"`):'').join('');
   return (com?`<div class="grid">${com}</div>`:'')+S.emb.map((vals,b)=>`<div class="emb"><div class="emb-h"><b>${BL} ${b+1}${t.blocNum&&(vals[0]||vals[t.blocNum])?' – '+esc([vals[0],vals[t.blocNum]?'n° '+vals[t.blocNum]:''].filter(Boolean).join(' ')):''}</b>${S.emb.length>1?`<button type="button" class="link" data-rmemb="${b}">Retirer</button>`:''}</div><div class="grid">`+
-    t.champs.map((c,i)=>c[3]?'':inp(`m_${type}_${b}_${i}`,c[0],vals[i],i,`data-emb="${b}" data-i="${i}"`)).join('')+'</div></div>').join('')+
+    t.champs.map((c,i)=>c[3]?'':(type==='impul'&&c[0]===TC_IMP)?inp(`m_${type}_${b}_${i}`,tcLabel(c,b)[0],vals[i],i,`data-emb="${b}" data-i="${i}"`).replace(/<\/div>$/,`<div class="tcm" role="group" aria-label="Refroidissement en temps ou en température" style="display:flex;gap:6px;margin-top:6px"><button type="button" class="chip" data-tcm="${b}" data-v="temps" aria-pressed="${!tcTemp(b)}">Temps (s)</button><button type="button" class="chip" data-tcm="${b}" data-v="temp" aria-pressed="${tcTemp(b)}">Température (°C)</button></div></div>`):inp(`m_${type}_${b}_${i}`,c[0],vals[i],i,`data-emb="${b}" data-i="${i}"`)).join('')+'</div></div>').join('')+
     `<div><button type="button" class="btn btn-line" id="addEmb">Ajouter ${BL==='Cycle'?'un cycle':'un emballage'}</button></div>`}
 $('dyn').addEventListener('input',ev=>{const d=ev.target.dataset;if(d.emb!=null)MES[type].emb[+d.emb][+d.i]=ev.target.value;else if(d.com!=null)MES[type].com[+d.com]=ev.target.value});
 $('dyn').addEventListener('click',ev=>{
+  {const m=ev.target.closest('[data-tcm]');if(m){const b=+m.dataset.tcm,k='impul|tcm|'+b,temp=m.dataset.v==='temp',i=TYPES.impul.champs.findIndex(c=>c[0]===TC_IMP),row=MES.impul.emb[b];
+    if(temp===tcTemp(b))return;if(temp)choices[k]='temp';else delete choices[k];
+    if(row&&i>=0){const v=String(row[i]||'').trim(),dv=TYPES.impul.champs[i][1];if(temp&&v===dv)row[i]='';else if(!temp&&!v)row[i]=dv}
+    $('mesBody').innerHTML=mesHTML();markAuto();scheduleDraft();const f=$(`m_impul_${b}_${i}`);f&&f.focus();return}}
   if(ev.target.closest('#addEmb')){const S=MES[type],nb=newEmb(type);nb[0]='';S.emb.push(nb);$('mesBody').innerHTML=mesHTML();markAuto();const f=$(`m_${type}_${S.emb.length-1}_0`);f&&f.focus();return}
   const r=ev.target.closest('[data-rmemb]');if(!r)return;
   if(!r.dataset.armed){r.dataset.armed=1;r.textContent='Confirmer';setTimeout(()=>{if(r.isConnected){delete r.dataset.armed;r.textContent='Retirer'}},4000);return}
+  {const rb=+r.dataset.rmemb,n=MES[type].emb.length;if(type==='impul'){for(let b=rb;b<n;b++){const nx=choices['impul|tcm|'+(b+1)];if(nx)choices['impul|tcm|'+b]=nx;else delete choices['impul|tcm|'+b]}}}
   MES[type].emb.splice(+r.dataset.rmemb,1);AUTO.clear();$('mesBody').innerHTML=mesHTML();markAuto()});
 $('typeSel').addEventListener('click',ev=>{const b=ev.target.closest('[data-type]');if(!b||b.dataset.type===type)return;type=b.dataset.type;
   {const f=$('fab'),def=TYPES[type].fab||'HAWO';if(!f.value.trim()||f.value==='HAWO'||f.value==='MEDISAFE')f.value=def}
@@ -1144,7 +1154,7 @@ function buildPdf(){
   const withU=(val,u)=>{if(choices.mesNA)return 'N/A';val=(val||'').trim();return val?(u&&!val.toLowerCase().endsWith(u.toLowerCase())?`${val} ${u}`:val):''};
   open(nn(),'Relevés de mesures'+(choices.mesNA?' – non applicable':S.emb.length>1?` – ${S.emb.length} ${(t.bloc||'emballage').toLowerCase()}s`:''));
   const com=t.champs.map((c,i)=>c[3]?[lab(c[0]),withU(S.com[i],c[2])]:null).filter(Boolean);if(com.length)fields(com,4);
-  S.emb.forEach((vals,b)=>{const ps=t.champs.map((c,i)=>(c[3]||i===0||i===t.blocNum||(c[0]===LOT_EMB&&!String(vals[i]||'').trim()))?null:[lab(c[0]),withU(vals[i],c[2])]).filter(Boolean);
+  S.emb.forEach((vals,b)=>{const ps=t.champs.map((c,i)=>(c[3]||i===0||i===t.blocNum||(c[0]===LOT_EMB&&!String(vals[i]||'').trim()))?null:(([l,u])=>[lab(l),withU(vals[i],u)])(tcLabel(c,b))).filter(Boolean);
     pageCheck(Math.ceil(ps.length/4)*15+12);const y0=y;
     doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(...NAVY);doc.text(`${t.bloc||'Emballage'} ${b+1}`+((vals[0]||(t.blocNum&&vals[t.blocNum]))?' – '+[vals[0],t.blocNum&&vals[t.blocNum]?'n° '+vals[t.blocNum]:''].filter(Boolean).join(' '):''),IX+3,y+5.2);y+=8;
     fields(ps,4,IX+3,IW-6);y+=0.5;doc.setDrawColor(...LINE);doc.roundedRect(IX,y0,IW,y-y0,1.6,1.6,'S');y+=3});
@@ -3092,7 +3102,7 @@ const garBox=()=>{const g=$('garBox');if(g)g.hidden=!$('garantie').checked};
 /* Avant le changement : on range le type quitté et on vide ce qui lui est propre */
 $('typeSel').addEventListener('click',ev=>{const b=ev.target.closest('[data-type]');if(!b||b.dataset.type===type||!TYPES[b.dataset.type])return;
   const snap=draftData();delete snap.FAM;FAM[type]=snap;
-  if(draftHasContent(snap))setTimeout(()=>toast(`Rapport « ${TYPES[snap.type]?.nom||snap.type} » mis de côté : choisissez à nouveau ce type de machine pour le retrouver.`),400);
+  {const f=snap.f||{};if(f.modele||f.sn||f.ri||(snap.PHOTOS||[]).length||(snap.DOCS||[]).length)setTimeout(()=>toast(`Rapport « ${TYPES[snap.type]?.nom||snap.type} » mis de côté : choisissez à nouveau ce type de machine pour le retrouver.`),400)}
   draftFields().forEach(e=>{if(!SHARED.includes(e.id))resetField(e)});
   choices={};sel.clear();PHOTOS=[];DOCS=[];IPARTS=[];AUTO.clear();OCR_DOUTES=[];OCRP=[];pads.forEach(p=>p.clear());
   VALID=null;CUR=null;riSaved='';nextManual=false},true);
