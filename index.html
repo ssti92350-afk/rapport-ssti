@@ -1023,7 +1023,7 @@ function renderDefs(){const L=$('defList');if(!L)return;
   L.innerHTML=DEFS.map((d,i)=>`<div style="display:flex;gap:8px;align-items:flex-start"><div class="f" style="flex:1;margin:0"><label for="def_${i}">${DEF_LBL[d.o]||DEF_LBL.client}</label>
     <textarea id="def_${i}" data-def="${i}" rows="2" placeholder="${d.o==='client'?'Ce que le client a signalé…':'Défaut relevé par le technicien…'}">${esc(d.t||'')}</textarea></div>
     <button type="button" class="link" data-defdel="${i}" style="margin-top:26px" aria-label="Retirer ce défaut">Retirer</button></div>`).join('')}
-$('defList').addEventListener('input',ev=>{const i=ev.target.dataset.def;if(i!=null&&DEFS[+i]){DEFS[+i].t=ev.target.value;scheduleDraft()}});
+$('defList').addEventListener('input',ev=>{const i=ev.target.dataset.def;if(i!=null&&DEFS[+i])DEFS[+i].t=ev.target.value});
 document.addEventListener('click',ev=>{const a=ev.target.closest('[data-defadd]');if(a){DEFS.push({o:a.dataset.defadd==='ssti'?'ssti':'client',t:''});renderDefs();const f=$('def_'+(DEFS.length-1));f&&f.focus();scheduleDraft();return}
   const r=ev.target.closest('[data-defdel]');if(!r)return;
   if(DEFS[+r.dataset.defdel].t&&r.dataset.armed!=='1'){r.dataset.armed='1';r.textContent='Confirmer';setTimeout(()=>{if(r.isConnected){r.dataset.armed='';r.textContent='Retirer'}},4000);return}
@@ -1584,9 +1584,23 @@ document.addEventListener('pointerup',ev=>{const c=ev.target.closest&&ev.target.
 document.addEventListener('pointerdown',ev=>{if(ev.target.closest&&ev.target.closest('canvas'))sigCache=[sigCache[0],sigCache[1]].map((s,i)=>ev.target.id==='sig'+i?null:s)},true);
 {const ld=pads.map(p=>p.load),cl=pads.map(p=>p.clear);pads.forEach((p,i)=>{p.load=function(s){sigCache[i]=null;return ld[i].call(p,s)};p.clear=function(){sigCache[i]=null;return cl[i].call(p)}})}
 function hhmm(t){const d=new Date(t);return `${String(d.getHours()).padStart(2,'0')}h${String(d.getMinutes()).padStart(2,'0')}`}
-async function saveDraft(){if(!draftReady)return;clearTimeout(draftTimer);draftTimer=null;const d=draftData();
+/* Photos, documents et photos de notes : enregistrés à part (clé « media ») et seulement quand ils changent.
+   Avant, chaque pause dans la saisie réenregistrait tout le rapport avec ses photos et bloquait l'écran. */
+const MEDIA_KEY='media';let mediaFpSaved=null;
+const MED_K=['PHOTOS','DOCS','OCRP'];
+const mediaFp=d=>{const one=x=>[(x.PHOTOS||[]).map(p=>p.id+':'+String(p.data||'').length+':'+(p.cap||'').length),(x.DOCS||[]).map(p=>p.id+':'+(p.size||0)),(x.OCRP||[]).length].join('|');
+  return [one(d),...Object.keys(d.FAM||{}).sort().map(k=>k+'='+one(d.FAM[k]||{}))].join('#')};
+function splitMedia(d){const light={...d},m={PHOTOS:d.PHOTOS||[],DOCS:d.DOCS||[],OCRP:d.OCRP||[],FAM:{}};MED_K.forEach(k=>light[k]=[]);
+  if(d.FAM){light.FAM={};Object.entries(d.FAM).forEach(([k,v])=>{light.FAM[k]={...v};m.FAM[k]={};MED_K.forEach(x=>{m.FAM[k][x]=(v&&v[x])||[];light.FAM[k][x]=[]})})}
+  return{light,m}}
+function joinMedia(a,m){if(!a||!m)return a;const o={...a};MED_K.forEach(k=>{if(!(o[k]||[]).length)o[k]=m[k]||[]});
+  if(o.FAM&&m.FAM){o.FAM={...o.FAM};Object.entries(m.FAM).forEach(([k,v])=>{if(o.FAM[k]){o.FAM[k]={...o.FAM[k]};MED_K.forEach(x=>{if(!(o.FAM[k][x]||[]).length)o.FAM[k][x]=v[x]||[]})}})}
+  return o}
+async function saveDraft(){if(!draftReady)return;clearTimeout(draftTimer);draftTimer=null;clearTimeout(lightTimer);const d=draftData();
   saveLight(d);
-  try{await idbDo('readwrite',st=>st.put(d,DRAFT_KEY));$('draftSt').textContent='Enregistré sur l\'appareil à '+hhmm(d.savedAt)}
+  try{const fp=mediaFp(d),{light,m}=splitMedia(d);
+    if(fp!==mediaFpSaved){await idbDo('readwrite',st=>st.put({...m,fp},MEDIA_KEY));mediaFpSaved=fp}
+    await idbDo('readwrite',st=>st.put({...light,mediaFp:fp},DRAFT_KEY));$('draftSt').textContent='Enregistré sur l\'appareil à '+hhmm(d.savedAt)}
   catch(e){/* Sans IndexedDB : on garde au moins les textes et les choix (sans photos ni documents) */
     try{localStorage.setItem('ssti_brouillon',JSON.stringify({...d,PHOTOS:[],DOCS:[]}));$('draftSt').textContent='Enregistré (sans photos) à '+hhmm(d.savedAt)}
     catch(e2){$('draftSt').textContent='Enregistrement automatique indisponible'}}}
@@ -1594,9 +1608,12 @@ async function saveDraft(){if(!draftReady)return;clearTimeout(draftTimer);draftT
 let sigCache=[null,null];
 const famLight=F=>{const o={};Object.entries(F||{}).forEach(([k,v])=>{o[k]={...v,PHOTOS:[],DOCS:[],OCRP:[],sigs:[]}});return o};
 function saveLight(d){try{d=d||draftData();localStorage.setItem('ssti_brouillon',JSON.stringify({...d,PHOTOS:[],DOCS:[],OCRP:[],FAM:famLight(d.FAM),light:true}))}catch(e){}}
-function scheduleDraft(){if(!draftReady)return;saveLight();clearTimeout(draftTimer);draftTimer=setTimeout(saveDraft,700)}
-async function clearDraft(){try{await idbDo('readwrite',st=>st.delete(DRAFT_KEY))}catch(e){}try{localStorage.removeItem('ssti_brouillon')}catch(e){}$('draftSt').textContent=''}
+/* Pendant la saisie : copie de secours (textes) 0,4 s après la dernière frappe, enregistrement complet 1,2 s après ; rien à chaque touche. */
+let lightTimer=null;
+function scheduleDraft(){if(!draftReady)return;clearTimeout(lightTimer);lightTimer=setTimeout(()=>saveLight(),400);clearTimeout(draftTimer);draftTimer=setTimeout(saveDraft,1200)}
+async function clearDraft(){try{await idbDo('readwrite',st=>st.delete(DRAFT_KEY));await idbDo('readwrite',st=>st.delete(MEDIA_KEY))}catch(e){}mediaFpSaved=null;try{localStorage.removeItem('ssti_brouillon')}catch(e){}$('draftSt').textContent=''}
 async function readDraft(){let a=null,b=null;try{a=await idbDo('readonly',st=>st.get(DRAFT_KEY))}catch(e){}
+  if(a&&a.mediaFp!=null){try{const m=await idbDo('readonly',st=>st.get(MEDIA_KEY));if(m){a=joinMedia(a,m);mediaFpSaved=m.fp}}catch(e){}}
   try{b=JSON.parse(localStorage.getItem('ssti_brouillon'))}catch(e){}
   if(b&&(!a||b.savedAt>a.savedAt))return{...b,PHOTOS:(a&&a.PHOTOS)||[],DOCS:(a&&a.DOCS)||[],OCRP:(a&&a.OCRP)||[],FAM:(a&&a.FAM)||b.FAM};return a||b}
 ['input','change','click','pointerup'].forEach(t=>document.addEventListener(t,scheduleDraft));
