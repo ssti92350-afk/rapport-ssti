@@ -275,6 +275,9 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding-top:4px}
 .suivi-h{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center}
 .vatt{font-size:11.5px;color:var(--muted);white-space:nowrap;margin-right:2px}
 .vin{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--muted)}.vin input{width:84px;padding:6px 8px;text-align:right}.vin input.vout{border-color:var(--bad);background:var(--bad-soft);color:var(--bad)}
+.btn-ar:disabled{opacity:.4;cursor:default}
+.btn-ar .apx-t{display:none}.bar-act .btn-ar{flex:none;font-size:18px;line-height:1;padding:9px 12px}
+@media (max-width:520px){.bar-act{gap:6px}.bar-act .btn-ar,.bar-in #btnBrouillon,.bar-in #btnApercu,.bar-in #btnHelp{padding:9px 8px}}
 .toast.undo{display:flex;gap:14px;align-items:center;justify-content:space-between;z-index:21;width:min(440px,calc(100% - 32px))}
 .row.oth [data-othrm]{border:1px solid var(--bad);color:var(--bad);border-radius:999px;padding:6px 12px;min-height:34px;font-size:13px;font-weight:500}.toast.undo[hidden]{display:none}.toast.undo button{font:inherit;font-weight:700;background:none;border:0;color:inherit;text-decoration:underline;cursor:pointer;padding:4px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;z-index:20;max-width:calc(100% - 32px)}
@@ -284,6 +287,8 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding-top:4px}
 <div class="bar"><div class="bar-in">
   <div class="bar-title">Rapport d'intervention<small id="barRi">RI n° —</small><small id="draftSt" class="draft-st"></small></div>
   <div class="bar-act"><button class="btn btn-ghost" id="btnReset" type="button">Nouveau rapport</button>
+  <button class="btn btn-ghost btn-ar" id="btnAnnuler" type="button" disabled title="Annuler la dernière modification (Ctrl+Z)" aria-label="Annuler la dernière modification">↶<span class="apx-t"> Annuler</span></button>
+  <button class="btn btn-ghost btn-ar" id="btnRetablir" type="button" disabled title="Rétablir la modification annulée (Ctrl+Y)" aria-label="Rétablir la modification annulée">↷<span class="apx-t"> Rétablir</span></button>
   <button class="btn btn-ghost" id="btnApercu" type="button" title="Voir le rapport complet tel qu'il sera imprimé, avant de le valider" aria-label="Aperçu du rapport">👁<span class="apx-t"> Aperçu</span></button>
   <button class="btn btn-main" id="btnPdf" type="button">Générer le PDF</button></div>
   <button class="btn btn-ghost" id="btnQuit" type="button" title="Se déconnecter de la GMAO et arrêter" aria-label="Déconnexion"><svg class="pwr" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.05 6.05a8 8 0 1 0 9.9 0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M12 2.5v9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span class="quit-t"> Déconnexion</span></button>
@@ -2880,7 +2885,8 @@ const H=[
   "En haut du formulaire, choisir le type de rapport : rapport d'intervention ou soudeuse de prêt.",
   "Puis le type de machine : thermosoudeuse à défilement, à impulsion, de fabrication sachets (HM8000ASV), bac à ultrasons SI PCF ou autre type de soudeuse. Les rubriques s'adaptent au type choisi.",
   "La barre « Rubriques – Aller à ▾ » sous la barre du haut montre l'avancement et permet d'aller directement à une rubrique.",
-  "Tout est enregistré tout seul sur l'appareil, même sans réseau ou si l'écran se met en veille."]},
+  "Tout est enregistré tout seul sur l'appareil, même sans réseau ou si l'écran se met en veille.",
+  "Une erreur ? Les flèches ↶ Annuler et ↷ Rétablir de la barre du haut (ou Ctrl+Z / Ctrl+Y) reviennent sur les dernières modifications : textes, cases, mesures, lignes, photos, signatures. Elles s'arrêtent au début du rapport ouvert ; après la validation du PDF, modifier le rapport puis le générer à nouveau."]},
  {id:'client',t:ALL,k:'int',titre:'Client et machine',items:[
   "Client : bouton ▾ pour choisir un client de la GMAO (recherche par nom, ville, code postal ou contact). Contact et adresse se remplissent. Un client absent de la GMAO peut être tapé à la main.",
   "Traits d'union et abréviations ne gênent pas : « St-Démo », « Saint Démo » et « SAINT-DEMO » désignent le même client, comme « CH » et « Centre hospitalier ».",
@@ -3255,6 +3261,38 @@ setInterval(()=>envoyer(false),15000);setInterval(charger,60000);
 addEventListener('online',()=>{setTimeout(()=>envoyer(false),2000);setTimeout(charger,3000)});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')charger();else{dernierTexte=0;if(!lent())dernierMedia=0;envoyer(false)}});
 setTimeout(()=>{charger();envoyer(false)},4000);peindre();
+})();
+</script>
+<script>
+/* ===== Annuler / rétablir (barre du haut, Ctrl+Z / Ctrl+Y) =====
+   Après chaque modification, l'état complet du rapport (même contenu que l'enregistrement automatique) est gardé en mémoire ;
+   les photos et documents sont partagés entre les états, pas recopiés. L'historique repart à zéro quand un autre rapport (ou une
+   autre machine de la série) est ouvert : on ne ramène jamais le contenu d'un rapport dans un autre. */
+(()=>{const MAX=60,A=$('btnAnnuler'),R=$('btnRetablir');let passe=[],futur=[],cur=null,minut=null,gel=0;
+const HORS='#admPanel,#eqDetails,#ocrSec,#histSec';
+const copie=m=>{const c=o=>Object.fromEntries(MED_K.map(k=>[k,(o[k]||[]).map(x=>x&&typeof x==='object'?{...x}:x)]));return{...c(m),FAM:Object.fromEntries(Object.entries(m.FAM||{}).map(([k,v])=>[k,c(v)]))}};
+function lire(){const d=draftData(),{light,m}=splitMedia(d);delete light.savedAt;
+  return{json:JSON.stringify(light),fp:mediaFp(d),m:copie(m),cle:[d.did,d.cur&&d.cur.id,d.multi?d.multi.active+'/'+d.multi.machines.length:''].join('|')}}
+function peindre(){A.disabled=!passe.length;R.disabled=!futur.length}
+function noter(){clearTimeout(minut);minut=null;if(!draftReady)return;const s=lire();
+  if(!cur||s.cle!==cur.cle){passe=[];futur=[];cur=s;return peindre()}
+  if(s.json===cur.json&&s.fp===cur.fp)return;
+  if(Date.now()>gel){passe.push(cur);if(passe.length>MAX)passe.shift();futur=[]}
+  cur=s;peindre()}
+function remettre(s){const y=scrollY,id=document.activeElement&&document.activeElement.id;
+  initMes();pads.forEach(p=>p.clear());VALID=null;applyDraft(joinMedia(JSON.parse(s.json),copie(s.m)));
+  scheduleDraft();scrollTo(0,y);const f=id&&$(id);if(f&&f!==document.activeElement)f.focus({preventScroll:true});
+  /* Les remplissages d'office qui suivent l'ouverture d'un état ne comptent pas comme des modifications. */
+  gel=Date.now()+900;clearTimeout(minut);minut=setTimeout(noter,500)}
+function aller(de,vers){if(minut&&Date.now()>gel)noter();if(!de.length)return;vers.push(cur);cur=de.pop();remettre(cur);peindre()}
+const annuler=()=>aller(passe,futur),retablir=()=>aller(futur,passe);
+A.onclick=annuler;R.onclick=retablir;
+['input','change','click','pointerup'].forEach(t=>document.addEventListener(t,ev=>{if(ev.target.closest&&ev.target.closest('.btn-ar'))return;
+  if(!cur)return noter();clearTimeout(minut);minut=setTimeout(noter,500)}));
+document.addEventListener('keydown',ev=>{if(!(ev.ctrlKey||ev.metaKey)||ev.altKey)return;const k=ev.key.toLowerCase(),z=k==='z'&&!ev.shiftKey,y=k==='y'||(k==='z'&&ev.shiftKey);
+  if(!z&&!y)return;const t=ev.target;if(t!==document.body&&(!t.closest('main')||t.closest(HORS)))return;
+  ev.preventDefault();z?annuler():retablir()});
+(function debut(){if(draftReady)setTimeout(noter,400);else setTimeout(debut,100)})();
 })();
 </script>
 <script>
