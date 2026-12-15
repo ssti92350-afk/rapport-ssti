@@ -3170,15 +3170,38 @@ let DID=null;const nouv=()=>'b'+Date.now().toString(36)+Math.random().toString(3
 {const nr=window.newReport;window.newReport=function(){nr.apply(this,arguments);DID=nouv();scheduleDraft()}}
 /* Rapport réellement commencé (les cases cochées d'office d'un rapport neuf ne comptent pas) */
 const commence=d=>{const f=d.f||{};return !!(f.client||f.ri||f.sn||f.modele||(d.PHOTOS||[]).length||(d.DOCS||[]).length||(d.sigs||[]).some(Boolean))};
+/* Envoi en deux parties pour ne pas ralentir le téléphone ni saturer la connexion chez le client :
+   - le texte du rapport (léger) : au plus toutes les 30 s pendant la saisie ;
+   - les photos, documents et signatures de notes (lourds, fichier « .media.json ») : seulement quand ils ont changé,
+     au plus toutes les 3 min (aussitôt quand l'appli passe en arrière-plan), jamais en économie de données ou en 2G. */
+const LSM='ssti_brouillon_media';let envoyeM={};try{envoyeM=JSON.parse(localStorage.getItem(LSM)||'{}')}catch(e){}
+let dernierTexte=0,dernierMedia=0;
+const MED=['PHOTOS','DOCS','OCRP'];
+const empreinte=d=>{const one=x=>[(x.PHOTOS||[]).map(p=>p.id+':'+String(p.data||p.src||'').length),(x.DOCS||[]).map(p=>p.id+':'+(p.size||0)),(x.OCRP||[]).length].join('|');
+  return [one(d),...Object.keys(d.FAM||{}).sort().map(k=>k+'='+one(d.FAM[k]||{}))].join('#')};
+const sansMedia=d=>{const o={...d};MED.forEach(k=>o[k]=[]);o.FAM={};Object.entries(d.FAM||{}).forEach(([k,v])=>{o.FAM[k]={...v};MED.forEach(m=>o.FAM[k][m]=[])});o.media=true;return o};
+const lent=()=>{const c=navigator.connection;return !!(c&&(c.saveData||/(^|-)2g$/.test(c.effectiveType||'')))};
 async function envoyer(force){if(busy||indispo||!navigator.onLine)return;const d=draftData();if(!commence(d))return;
-  if(!force&&(envoye[d.did]===d.savedAt||(valide[d.did]&&d.savedAt<=valide[d.did])))return;const t=await A.token().catch(()=>null);if(!t)return;const u=uid(t);if(!u)return;
-  busy=true;try{const pack=await X.pack(d),body=JSON.stringify(pack);
+  if(!force&&(envoye[d.did]===d.savedAt||(valide[d.did]&&d.savedAt<=valide[d.did])))return;
+  if(!force&&Date.now()-dernierTexte<30000)return;
+  const t=await A.token().catch(()=>null);if(!t)return;const u=uid(t);if(!u)return;
+  busy=true;try{
+    /* 1. Photos et documents, seulement s'ils ont changé */
+    const fp=empreinte(d);
+    if(envoyeM[d.did]!==fp&&(force||(!lent()&&Date.now()-dernierMedia>180000))){
+      const full=await X.pack(d),m={ssti:'rapport-en-cours-media',v:1,at:Date.now()};MED.forEach(k=>m[k]=full.draft[k]||[]);
+      m.FAM={};Object.entries(full.draft.FAM||{}).forEach(([k,v])=>{m.FAM[k]={};MED.forEach(x=>m.FAM[k][x]=(v&&v[x])||[])});
+      const rm=await fetch(`${A.url}/storage/v1/object/brouillons-rapport/${u}/${d.did}.media.json`,{method:'POST',headers:{...H(t),'Content-Type':'application/json','x-upsert':'true','cache-control':'no-cache'},body:JSON.stringify(m)});
+      if(rm.ok){envoyeM[d.did]=fp;dernierMedia=Date.now();try{localStorage.setItem(LSM,JSON.stringify(envoyeM))}catch(e){}}}
+    /* 2. Texte du rapport (sans photos ni documents) */
+    const pack=await X.pack(sansMedia(d)),body=JSON.stringify(pack);dernierTexte=Date.now();
     const r=await fetch(`${A.url}/storage/v1/object/brouillons-rapport/${u}/${d.did}.json`,{method:'POST',headers:{...H(t),'Content-Type':'application/json','x-upsert':'true','cache-control':'no-cache'},body});
     if(!r.ok){if(r.status===404||r.status===400&&/bucket/i.test(await r.text().catch(()=>'')))indispo=true;etat='Synchronisation entre appareils pas encore activée dans la GMAO (migration 0064 à appliquer).';peindre();return}
     const f=d.f||{};const r2=await fetch(`${A.url}/rest/v1/brouillons_rapport?on_conflict=user_id,cle`,{method:'POST',headers:{...H(t),'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'},
       body:JSON.stringify({cle:d.did,appareil:A.dev,appareil_nom:NOM,client:f.client||null,numero:riVal()||f.ri||null,machine:[f.modele,f.sn?'sn°'+f.sn:''].filter(Boolean).join(' ')||null,type_rapport:(TYPES[d.type]||{}).nom||null,taille:body.length,maj:new Date().toISOString()})});
     if(r2.status===404){indispo=true;etat='Synchronisation entre appareils pas encore activée dans la GMAO (migration 0064 à appliquer).';peindre();return}
-    if(r2.ok){envoye[d.did]=d.savedAt;localStorage.setItem(LSK,JSON.stringify(envoye));etat=`Rapport en cours disponible sur vos autres appareils (envoyé à ${hhmm(Date.now())}).`;peindre()}}
+    if(r2.ok){envoye[d.did]=d.savedAt;localStorage.setItem(LSK,JSON.stringify(envoye));
+      etat=`Rapport en cours disponible sur vos autres appareils (envoyé à ${hhmm(Date.now())}${envoyeM[d.did]===fp?'':' ; photos et documents envoyés plus tard'}).`;peindre()}}
   catch(e){}finally{busy=false}}
 async function charger(){if(indispo||!navigator.onLine)return;const t=await A.token().catch(()=>null);if(!t)return;
   const r=await fetch(`${A.url}/rest/v1/brouillons_rapport?select=cle,appareil,appareil_nom,client,numero,machine,type_rapport,maj&order=maj.desc&limit=20`,{headers:H(t)}).catch(()=>null);
@@ -3186,6 +3209,7 @@ async function charger(){if(indispo||!navigator.onLine)return;const t=await A.to
   if(r.ok){liste=await r.json();peindre()}}
 async function supprimer(cle){const t=await A.token().catch(()=>null);if(!t)return;const u=uid(t);
   await fetch(`${A.url}/storage/v1/object/brouillons-rapport/${u}/${cle}.json`,{method:'DELETE',headers:H(t)}).catch(()=>{});
+  await fetch(`${A.url}/storage/v1/object/brouillons-rapport/${u}/${cle}.media.json`,{method:'DELETE',headers:H(t)}).catch(()=>{});delete envoyeM[cle];try{localStorage.setItem(LSM,JSON.stringify(envoyeM))}catch(e){}
   await fetch(`${A.url}/rest/v1/brouillons_rapport?cle=eq.${encodeURIComponent(cle)}`,{method:'DELETE',headers:H(t)}).catch(()=>{});
   delete envoye[cle];localStorage.setItem(LSK,JSON.stringify(envoye));liste=liste.filter(x=>x.cle!==cle);peindre()}
 const depuis=iso=>{const m=Math.round((Date.now()-Date.parse(iso))/60000);return m<1?'à l\'instant':m<60?`il y a ${m} min`:m<1440?`il y a ${Math.round(m/60)} h`:`le ${new Date(iso).toLocaleDateString('fr-FR')}`};
@@ -3199,14 +3223,20 @@ zone.addEventListener('click',async ev=>{const rp=ev.target.closest('[data-brep]
   if(draftHasContent(draftData())&&!rp.dataset.armed){rp.dataset.armed=1;rp.textContent='Confirmer : le rapport en cours sera mis de côté';setTimeout(()=>{if(rp.isConnected){delete rp.dataset.armed;rp.textContent='Reprendre ici'}},5000);return}
   rp.disabled=true;rp.textContent='Chargement…';
   try{const t=await A.token();const u=uid(t);const r=await fetch(`${A.url}/storage/v1/object/authenticated/brouillons-rapport/${u}/${cle}.json`,{headers:H(t),cache:'no-store'});
-    if(!r.ok)throw new Error('rapport introuvable ('+r.status+')');const pack=await r.json();await X.reprendre(pack);
-    const d=draftData();envoye[d.did]=d.savedAt;localStorage.setItem(LSK,JSON.stringify(envoye));charger()}
+    if(!r.ok)throw new Error('rapport introuvable ('+r.status+')');const pack=await r.json();
+    if(pack.draft&&pack.draft.media){rp.textContent='Chargement des photos…';
+      const rm=await fetch(`${A.url}/storage/v1/object/authenticated/brouillons-rapport/${u}/${cle}.media.json`,{headers:H(t),cache:'no-store'}).catch(()=>null);
+      if(rm&&rm.ok){const m=await rm.json();MED.forEach(k=>pack.draft[k]=m[k]||[]);Object.entries(m.FAM||{}).forEach(([k,v])=>{if(pack.draft.FAM&&pack.draft.FAM[k])MED.forEach(x=>pack.draft.FAM[k][x]=v[x]||[])})}
+      else toast('Photos et documents pas encore reçus de l\'autre appareil : le texte du rapport est repris');
+      delete pack.draft.media}
+    await X.reprendre(pack);
+    const d=draftData();envoye[d.did]=d.savedAt;localStorage.setItem(LSK,JSON.stringify(envoye));envoyeM[d.did]=empreinte(d);try{localStorage.setItem(LSM,JSON.stringify(envoyeM))}catch(e){}charger()}
   catch(e){toast('Reprise impossible : '+((e&&e.message)||'erreur'));rp.disabled=false;rp.textContent='Reprendre ici'}});
 /* Rapport validé : il n'est plus « en cours » */
 {const sh=saveHist;saveHist=async function(){const r=await sh.apply(this,arguments);if(VALID&&DID){const c=DID;valide[c]=Date.now()+5000;setTimeout(()=>supprimer(c),1500)}return r}}
 setInterval(()=>envoyer(false),15000);setInterval(charger,60000);
 addEventListener('online',()=>{setTimeout(()=>envoyer(false),2000);setTimeout(charger,3000)});
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')charger();else envoyer(false)});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')charger();else{dernierTexte=0;if(!lent())dernierMedia=0;envoyer(false)}});
 setTimeout(()=>{charger();envoyer(false)},4000);peindre();
 })();
 </script>
