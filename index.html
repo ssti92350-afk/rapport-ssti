@@ -2026,7 +2026,10 @@ async function uuidFor(id){/* rapport repris d'un autre appareil : même fiche G
   return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`}
 window.gmaoGet=async p=>{if(!navigator.onLine)return null;const t=await token().catch(()=>null);if(!t)return null;const r=await fetch(G.url+'/rest/v1/'+p,{headers:H(t)}).catch(()=>null);return r&&r.ok?r.json():null};
 const pending=()=>HIST.filter(r=>SY[r.id]!==r.updatedAt);
-function donnees(r){const d={...r.data,DOCS:(r.data.DOCS||[]).map(x=>({name:x.name,size:x.size,img:!!x.img,...(x.img?{src:x.src,w:x.w,h:x.h}:{})})),
+/* Copie GMAO allégée : sans les photos ni les documents joints (seulement leurs légendes et noms). Le PDF complet
+   (photos comprises) est gardé par la GMAO à part (bucket rapports-pdf), lors du rangement du PDF. */
+function donnees(r){const ph=r.data.PHOTOS||[],dc=r.data.DOCS||[];
+  const d={...r.data,PHOTOS:[],DOCS:[],photos_dans_pdf:ph.length,photos_legendes:ph.map(p=>({cap:p.cap||'',line:p.line||''})),documents_joints:dc.map(x=>({name:x.name,size:x.size})),
     source:'rapport-ssti',appareil:DEV,rapport_local:r.id,genere_le:new Date(r.firstAt).toISOString(),modifie_le:new Date(r.updatedAt).toISOString()};
   let s=JSON.stringify(d);
   if(s.length>4e6){d.DOCS=d.DOCS.map(x=>({name:x.name,size:x.size,img:x.img}));d.documents_omis=true;s=JSON.stringify(d)}
