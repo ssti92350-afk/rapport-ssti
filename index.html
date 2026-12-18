@@ -174,6 +174,11 @@ body[data-kind="pret"] #ocrSec,body[data-mtype="bac"] #ocrSec{display:none!impor
   padding-block:calc(16px + env(safe-area-inset-top,0px)) calc(16px + env(safe-area-inset-bottom,0px));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 .modal-in{background:var(--surface);color:var(--fg);border-radius:12px;width:100%;max-width:560px;max-height:100%;overflow:auto;padding:18px;display:grid;gap:12px;border:1px solid var(--line)}
 .modal-in h2{margin:0;font-size:17px}
+.rub-btn{margin-left:auto;font-size:12.5px;font-weight:500;white-space:nowrap}.rub-btn+.allok{margin-left:12px}
+.rub-masq>h2{opacity:.75}.rub-masq .sec-clear{display:none}.rub-masq>.body{padding-block:6px}
+.gm-c h3{margin:6px 0 4px;font-size:14.5px}.gm-p{margin:2px 0;font-size:13px;color:var(--muted)}
+.gm-l{list-style:none;margin:0;padding:0;display:grid;gap:6px}.gm-l li{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.gm-l input{flex:1;min-width:120px}.gm-reg li{display:block;font-size:13.5px}.gm-r{display:inline-block;margin:2px 8px 2px 0}
 .val-body{display:grid;gap:8px;font-size:14px}
 .val-body ul{margin:4px 0 0;padding-left:18px}
 .val-ok{font-weight:600}
@@ -910,7 +915,7 @@ function othHTML(si){const set=TYPES[type].sections[si][1];return othList(si).ma
     <div class="chips">${chipsHTML(othKey(si,o.id),set)}<button type="button" class="link" data-othrm="${si}|${o.id}">✕ Retirer</button></div></div>`).join('')+
   `<div class="oth-add"><button type="button" class="btn btn-line" data-othadd="${si}">+ Ajouter une ligne</button></div>`}
 function renderOthers(only){const t=TYPES[type];t.sections.forEach(([,set],si)=>{if(only!=null&&only!==si)return;
-  const body=document.querySelector(`#dyn section[data-si="${si}"]>.body`);if(!body)return;
+  const body=document.querySelector(`#dyn section[data-si="${si}"]>.body`);if(!body||body.parentNode.classList.contains('rub-masq'))return;
   let box=body.querySelector('.oth-box');if(!box){box=document.createElement('div');box.className='oth-box';body.appendChild(box)}box.innerHTML=othHTML(si)});syncAllOk()}
 function othFind(d){const[si,id]=d.split('|');return{si,o:othList(+si).find(x=>x.id===id)}}
 document.addEventListener('input',ev=>{const ds=ev.target.dataset||{};
@@ -952,11 +957,15 @@ function labelHTML(i){if(!i.includes('SEALCHECK'))return esc(i);const off=!!choi
   return esc(i.replace('SEALCHECK',''))+`<span class="${off?'seal-off':''}">SEALCHECK</span><button type="button" class="seal-btn" id="sealBtn" aria-pressed="${off}">${off?'SEALCHECK non réalisable':'Barrer SEALCHECK'}</button>`}
 document.addEventListener('click',ev=>{const b=ev.target.closest('#sealBtn');if(!b)return;choices.sealNA=!choices.sealNA;
   b.parentNode.innerHTML=labelHTML('Qualité de soudure + SEALCHECK')});
+/* Rubriques retirées de ce rapport (par type) : choices['masq|<type>'] = noms des rubriques. Elles ne sont ni affichées
+   à remplir, ni dans le PDF, ni comptées à la validation. Mémorisables par modèle de machine (voir « Rubriques par modèle »). */
+function rubMasq(nom,tt){const l=choices['masq|'+(tt||type)];return Array.isArray(l)&&l.includes(nom)}
 function renderType(){
   $('typeSel').innerHTML=Object.entries(TYPES).map(([k,t])=>`<button type="button" class="typecard" data-type="${k}" aria-pressed="${k===type}"><b>${t.nom}</b><span>${t.ex}</span></button>`).join('');
   const t=TYPES[type];$('headType').textContent=t.titre;
   let n=6,h='';
-  t.sections.forEach(([nom,set,items],si)=>{h+=`<section data-si="${si}"><h2><span class="n">${String(n++).padStart(2,'0')}</span>${esc(nom)}<label class="allok" title="Remplit toutes les lignes de la rubrique"><input type="checkbox" id="allok_${type}_${si}" data-allok="${si}"> Tout valider</label></h2><div class="body" style="gap:0">`+
+  t.sections.forEach(([nom,set,items],si)=>{if(rubMasq(nom)){h+=`<section data-si="${si}" class="rub-masq"><h2><span class="n">–</span>${esc(nom)}<button type="button" class="link rub-btn" data-rubon="${si}">Remettre la rubrique</button></h2><div class="body"><div class="empty">Rubrique retirée de ce rapport : elle n'apparaît pas dans le PDF.</div></div></section>`;return}
+    h+=`<section data-si="${si}"><h2><span class="n">${String(n++).padStart(2,'0')}</span>${esc(nom)}<button type="button" class="link rub-btn" data-ruboff="${si}" title="Retirer toute la rubrique de ce rapport (et, si vous le voulez, pour ce modèle)">Retirer</button><label class="allok" title="Remplit toutes les lignes de la rubrique"><input type="checkbox" id="allok_${type}_${si}" data-allok="${si}"> Tout valider</label></h2><div class="body" style="gap:0">`+
     items.map(i=>{const key=type+'|'+i;return `<div class="row"><span class="t">${labelHTML(i)}</span>${vInHTML(i,key)}<div class="chips">${chipsHTML(key,set)}</div></div>`}).join('')+'</div></section>'});
   h+=`<section><h2><span class="n">${String(n++).padStart(2,'0')}</span>Relevés de mesures</h2><div class="body" id="mesBody">${mesHTML()}</div></section>`;
   $('dyn').innerHTML=h;renderOthers();setTimeout(markAuto);if(typeof CFG!=='undefined')applyCfg();['nPho','nDoc','nRem'].forEach(id=>$(id).textContent=String(n++).padStart(2,'0'));$('nConc').textContent=String(n).padStart(2,'0');
@@ -1167,7 +1176,7 @@ function buildPdf(){
     else cols.forEach(([lb,tx])=>{pageCheck(10);doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(...NAVY);doc.text(lb,IX,y+3);y+=5;
       doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(...FG);doc.splitTextToSize(tx||'—',IW-4).forEach(l=>{pageCheck(5);doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(...FG);doc.text(l,IX+2,y+3.5);y+=4.6});y+=2});
     close()}
-  t.sections.forEach(([nom,set,items],si)=>{open(nn(),nom);items.forEach((i,k)=>qcm(i+((vRange(i)||{}).att?` (attendu : ${vRange(i).att.replace(/≥\s*/g,'mini ').replace(/≤\s*/g,'maxi ')})`:''),set,choices[type+'|'+i],k===0,vRange(i)?{v:choices['v|'+type+'|'+i],i}:null));
+  t.sections.forEach(([nom,set,items],si)=>{if(rubMasq(nom))return;open(nn(),nom);items.forEach((i,k)=>qcm(i+((vRange(i)||{}).att?` (attendu : ${vRange(i).att.replace(/≥\s*/g,'mini ').replace(/≤\s*/g,'maxi ')})`:''),set,choices[type+'|'+i],k===0,vRange(i)?{v:choices['v|'+type+'|'+i],i}:null));
     othList(si).forEach(o=>{const v=choices[othKey(si,o.id)],tx=(o.txt||'').trim();if(!o.name.trim()&&!v&&!tx)return;qcm(o.name.trim()||'(ligne sans intitulé)',set,v,!items.length);
       if(tx){doc.setFont('helvetica','italic');doc.setFontSize(8.5);const tl=doc.splitTextToSize(tx,IW-4);pageCheck(tl.length*3.8+2);doc.setTextColor(...MUTED);doc.text(tl,IX+3,y+1.6,{lineHeightFactor:1.25});y+=tl.length*3.8+2}});close()});
   /* Relevés : unité après la valeur, tolérance dans le libellé, un encadré par emballage */
@@ -1272,7 +1281,7 @@ function valReport(){const t=TYPES[type],S=MES[type],miss=[],warn=[];
   if(!isProv()&&!$('ri').value.trim())miss.push('N° de rapport (ou cochez « rapport provisoire »)');
   [['client','Client'],['modele','Modèle'],['sn','N° de série'],['date',"Date d'intervention"]].forEach(([id,l])=>{if(!$(id).value.trim())miss.push(l)});
   if(!choices.conforme)miss.push('Conformité de l\'appareil');
-  const nr=[];t.sections.forEach(([,set,items],si)=>{items.forEach(i=>{if(!choices[type+'|'+i])nr.push(i);if(vRange(i)){const mv=choices['v|'+type+'|'+i],r=vRange(i);if(!mv)warn.push(`Valeur non saisie : ${i}`);else if(vOut(i,mv))warn.push(`Valeur hors tolérance (${r.att||(r.min+' à '+r.max+' '+r.u)}) : ${mv} ${r.u} – ${i}`)}});
+  const nr=[];t.sections.forEach(([nom,set,items],si)=>{if(rubMasq(nom))return;items.forEach(i=>{if(!choices[type+'|'+i])nr.push(i);if(vRange(i)){const mv=choices['v|'+type+'|'+i],r=vRange(i);if(!mv)warn.push(`Valeur non saisie : ${i}`);else if(vOut(i,mv))warn.push(`Valeur hors tolérance (${r.att||(r.min+' à '+r.max+' '+r.u)}) : ${mv} ${r.u} – ${i}`)}});
     othList(si).forEach(o=>{const v=choices[othKey(si,o.id)];if(!o.name.trim()&&(v||(o.txt||'').trim()))warn.push('Une ligne ajoutée n\'a pas d\'intitulé');else if(o.name.trim()&&!v)nr.push(o.name.trim())})});
   if(nr.length)warn.push(`${nr.length} point(s) de contrôle non renseigné(s) : ${nr.slice(0,6).join(', ')}${nr.length>6?'…':''}`);
   if(!sel.size)warn.push('Aucun appareil de mesure sélectionné');
@@ -2442,17 +2451,29 @@ window.__gmaoMachines={refresh,render,list:()=>M,use:m=>use(m,false),canon};
   const list=t=>[...(BASE[t]||[]),...(ADD[t]||[])];
   window.modeleType=m=>{const x=nz(m);if(!x)return'';return ['defil','impul','sach','bac'].find(t=>list(t).some(y=>nz(y)===x))||''};
   window.modelesDe=t=>list(t);
+  /* Modèles ajoutés : correction d'une faute de saisie ou retrait (les modèles de base ne changent pas) */
+  const sauver=()=>{try{localStorage.setItem(MK,JSON.stringify(ADD))}catch(e){}};
+  window.__modelesAjoutes={
+    liste:t=>[...(ADD[t]||[])],
+    base:t=>[...(BASE[t]||[])],
+    renommer(t,ancien,nouveau){nouveau=String(nouveau||'').replace(/\s+/g,'');if(!nouveau)return 'vide';
+      if(nz(ancien)!==nz(nouveau)&&list(t).some(y=>nz(y)===nz(nouveau)))return 'existe';
+      ADD[t]=(ADD[t]||[]).map(y=>y===ancien?nouveau:y);sauver();if(nz(I.value)===nz(ancien))set(nouveau);paint();return ''},
+    retirer(t,m){ADD[t]=(ADD[t]||[]).filter(y=>y!==m);sauver();paint()},
+    repeindre:()=>paint()};
   const S=$('modeleSel'),I=$('modele');
   const on=()=>(type==='defil'||type==='impul'||type==='sach'||type==='bac')&&!(typeof kind!=='undefined'&&kind==='pret');
   let last=null,lastT=null,free=false;
   function paint(){last=I.value;lastT=type+(typeof kind!=='undefined'?kind:'');if(!on()){S.hidden=true;I.hidden=false;return}
     const L=list(type),cur=I.value.trim(),hit=L.find(y=>nz(y)===nz(cur));
     S.innerHTML='<option value="">— Choisir le modèle —</option>'+L.map(m=>`<option value="${esc(m)}">${esc(m)}</option>`).join('')+
-      '<option value="__autre">Autre modèle (saisie libre)…</option><option value="__add">+ Ajouter un modèle à la liste…</option>';
+      '<option value="__autre">Autre modèle (saisie libre)…</option><option value="__add">+ Ajouter un modèle à la liste…</option>'+
+      ((ADD[type]||[]).length||window.__rubModeles&&__rubModeles.nb(type)?'<option value="__gerer">⚙ Gérer les modèles ajoutés et leurs rubriques…</option>':'');
     S.hidden=false;
     if(hit&&!free){S.value=hit;I.hidden=true}else if(cur||free){S.value='__autre';I.hidden=false}else{S.value='';I.hidden=true}}
   function set(v){I.value=v;I.dispatchEvent(new Event('input',{bubbles:true}));I.dispatchEvent(new Event('change',{bubbles:true}))}
   S.addEventListener('change',()=>{const v=S.value;
+    if(v==='__gerer'){paint();window.__gererModeles&&__gererModeles(type);return}
     if(v==='__autre'){free=true;if(window.modeleType(I.value))set('');paint();I.focus();return}
     free=false;
     if(v==='__add'){const n=(prompt('Nouveau modèle de '+(type==='defil'?'soudeuse à défilement':type==='sach'?'soudeuse de fabrication sachets':type==='bac'?'bac à ultrasons':'soudeuse impulsion')+' (ex. HM3030DCV, chiffres collés aux lettres) :')||'').replace(/\s+/g,'');
@@ -2471,11 +2492,72 @@ window.__gmaoMachines={refresh,render,list:()=>M,use:m=>use(m,false),canon};
   /* Modèle rempli par la GMAO, le QR code ou la lecture des notes : le menu suit */
   setInterval(()=>{if(document.activeElement!==I&&(I.value!==last||type+(typeof kind!=='undefined'?kind:'')!==lastT)){if(I.value!==last&&window.modeleType(I.value))free=false;paint()}},700);
   paint()})();
+/* ===== Rubriques retirées : pour ce rapport, et mémorisées par modèle de machine (sur cet appareil) =====
+   « Retirer » sur le titre d'une rubrique la retire du rapport (ni à remplir, ni dans le PDF) ; on peut la garder retirée pour
+   les prochains rapports du même modèle. Au choix d'un modèle, ses rubriques retirées s'appliquent d'office (« Remettre » possible).
+   Gestion (⚙ dans la liste des modèles) : corriger ou retirer un modèle ajouté, remettre les rubriques d'un modèle. */
+(()=>{const PK='ssti_rubriques_modele',nz=x=>String(x||'').toUpperCase().replace(/\s+/g,'');
+  let PREF=(()=>{try{const v=JSON.parse(localStorage.getItem(PK));if(v&&typeof v==='object')return v}catch(e){}return{}})();
+  const sauver=()=>{try{localStorage.setItem(PK,JSON.stringify(PREF))}catch(e){toast('Réglage non enregistré (mémoire de l\'appareil pleine ?)')}};
+  const cle=(t,m)=>t+'|'+nz(m);
+  const modele=()=>($('modele').value||'').trim();
+  const masq=()=>Array.isArray(choices['masq|'+type])?[...choices['masq|'+type]]:[];
+  const nomSec=si=>(TYPES[type].sections[+si]||[])[0];
+  window.__rubModeles={nb:t=>Object.keys(PREF).filter(k=>k.startsWith(t+'|')&&(PREF[k]||[]).length).length};
+  function majRapport(l,src){if(l.length)choices['masq|'+type]=l;else delete choices['masq|'+type];choices['masqsrc|'+type]=src;renderType();scheduleDraft()}
+  /* Choix du modèle : ses rubriques retirées s'appliquent, sauf si le rapport a déjà été réglé à la main */
+  let dernier=null;
+  function surModele(){const m=modele(),k=cle(type,m);if(k===dernier)return;dernier=k;
+    if(choices['masqsrc|'+type]==='manuel')return;
+    const p=(m&&PREF[k])||[],noms=new Set(TYPES[type].sections.map(x=>x[0])),l=p.filter(n=>noms.has(n));
+    const avant=masq().join('\n');if(avant===l.join('\n'))return;
+    majRapport(l,'modele');if(l.length)toast(`${l.length} rubrique(s) retirée(s) pour le modèle ${m} : « Remettre la rubrique » si besoin.`)}
+  setInterval(surModele,800);
+  {const ad=applyDraft;applyDraft=function(d){ad(d);dernier=cle(type,modele())}}
+  $('dyn').addEventListener('click',ev=>{
+    const off=ev.target.closest('[data-ruboff]'),on=ev.target.closest('[data-rubon]');if(!off&&!on)return;
+    const nom=nomSec((off||on).dataset[off?'ruboff':'rubon']);if(!nom)return;const m=modele(),k=cle(type,m);
+    if(off){if(!confirm(`Retirer la rubrique « ${nom} » de ce rapport ?\n\nElle ne sera ni à remplir ni dans le PDF. Vous pourrez la remettre.`))return;
+      majRapport([...masq(),nom],'manuel');
+      if(m&&confirm(`Retirer aussi « ${nom} » pour les prochains rapports du modèle ${m} (sur cet appareil) ?\n\nOK : pour ce modèle.\nAnnuler : seulement ce rapport.`)){
+        PREF[k]=[...new Set([...(PREF[k]||[]),nom])];sauver();window.__modelesAjoutes&&__modelesAjoutes.repeindre();toast(`« ${nom} » sera retirée pour le modèle ${m}`)}
+      return}
+    majRapport(masq().filter(n=>n!==nom),'manuel');
+    if(m&&(PREF[k]||[]).includes(nom)&&confirm(`Remettre aussi « ${nom} » pour les prochains rapports du modèle ${m} ?`)){PREF[k]=PREF[k].filter(n=>n!==nom);if(!PREF[k].length)delete PREF[k];sauver()}});
+  /* Fenêtre de gestion */
+  const NOMS={defil:'soudeuses à défilement',impul:'soudeuses impulsion',sach:'soudeuses de fabrication sachets',bac:'bacs à ultrasons'};
+  let ov=null,tt='defil';
+  function peindre(){if(!ov)return;const A=window.__modelesAjoutes,aj=A?A.liste(tt):[];
+    const regles=Object.keys(PREF).filter(k=>k.startsWith(tt+'|')&&(PREF[k]||[]).length);
+    const ligneRegle=k=>{const m=k.slice(tt.length+1);return `<li><b>${esc(m)}</b> : ${PREF[k].map(n=>`<span class="gm-r">${esc(n)} <button type="button" class="link" data-gmput="${esc(k)}" data-n="${esc(n)}">Remettre</button></span>`).join(' ')}</li>`};
+    ov.querySelector('.gm-c').innerHTML=`
+      <h3>Modèles ajoutés (${NOMS[tt]||tt})</h3>
+      ${aj.length?`<ul class="gm-l">${aj.map(m=>`<li><input value="${esc(m)}" data-gmold="${esc(m)}" aria-label="Nom du modèle ${esc(m)}" class="mono"><button type="button" class="btn btn-line" data-gmren="${esc(m)}">Corriger</button><button type="button" class="btn btn-line" data-gmdel="${esc(m)}">Retirer de la liste</button></li>`).join('')}</ul>`
+        :'<p class="gm-p">Aucun modèle ajouté pour ce type. Les modèles de base de la liste ne se modifient pas.</p>'}
+      <p class="gm-p">Retirer un modèle de la liste ne change pas les rapports déjà faits.</p>
+      <h3>Rubriques retirées par modèle</h3>
+      ${regles.length?`<ul class="gm-l gm-reg">${regles.map(ligneRegle).join('')}</ul>`:'<p class="gm-p">Aucune. Pour en retirer une : bouton « Retirer » sur le titre de la rubrique, dans un rapport de ce modèle.</p>'}`}
+  window.__gererModeles=t=>{tt=t||type;if(!ov){ov=document.createElement('div');ov.className='modal';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');ov.setAttribute('aria-labelledby','gmH');
+      ov.innerHTML='<div class="modal-in"><h2 id="gmH">Modèles et rubriques</h2><div class="gm-c"></div><div class="drop" style="justify-content:flex-end"><button type="button" class="btn btn-main-in" data-gmclose>Fermer</button></div></div>';
+      document.body.appendChild(ov);
+      ov.addEventListener('click',ev=>{const b=ev.target;const A=window.__modelesAjoutes;
+        if(b===ov||b.closest('[data-gmclose]')){ov.hidden=true;return}
+        const ren=b.closest('[data-gmren]');if(ren&&A){const old=ren.dataset.gmren,inp=ov.querySelector(`[data-gmold="${CSS.escape(old)}"]`),neu=(inp&&inp.value||'').replace(/\s+/g,'');
+          const r=A.renommer(tt,old,neu);if(r==='vide'){toast('Saisissez le nom du modèle.');return}if(r==='existe'){toast(`Le modèle ${neu} est déjà dans la liste.`);return}
+          if(nz(old)!==nz(neu)&&PREF[cle(tt,old)]){PREF[cle(tt,neu)]=PREF[cle(tt,old)];delete PREF[cle(tt,old)];sauver()}
+          toast(old===neu?'Aucun changement':`Modèle ${old} corrigé en ${neu}`);peindre();return}
+        const del=b.closest('[data-gmdel]');if(del&&A){const m=del.dataset.gmdel;if(!confirm(`Retirer le modèle ${m} de la liste ?\n\nLes rapports déjà faits ne changent pas.`))return;
+          A.retirer(tt,m);if(PREF[cle(tt,m)]){delete PREF[cle(tt,m)];sauver()}toast(`Modèle ${m} retiré de la liste`);peindre();return}
+        const put=b.closest('[data-gmput]');if(put){const k=put.dataset.gmput,n=put.dataset.n;PREF[k]=(PREF[k]||[]).filter(x=>x!==n);if(!PREF[k].length)delete PREF[k];sauver();
+          toast(`« ${n} » remise pour les prochains rapports`);peindre();window.__modelesAjoutes&&__modelesAjoutes.repeindre()}});
+      document.addEventListener('keydown',e=>{if(e.key==='Escape'&&ov&&!ov.hidden)ov.hidden=true})}
+    peindre();ov.hidden=false;const f=ov.querySelector('input,button');if(f)f.focus()};
+})();
 /* ===== Préventif : toutes les rubriques de contrôle remplies d'office (défilement, impulsion, fabrication sachets), chaque ligne reste modifiable =====
    Seules les lignes encore vides sont remplies. En repassant en curatif/autre, les réponses mises d'office et non modifiées sont retirées. */
 (()=>{let AUTOP=new Map();
   const ok=()=>$('defSig').value==='PRÉVENTIF'&&(type==='defil'||type==='impul'||type==='sach'||type==='bac')&&!(typeof kind!=='undefined'&&kind==='pret');
-  function lines(){const out=[];TYPES[type].sections.forEach(([,set,items],si)=>{items.forEach(i=>out.push([type+'|'+i,allOkValue(i,set,si)]));othLines(si).forEach(o=>out.push([o.k,allOkValue(o.name,set,si)]))});return out}
+  function lines(){const out=[];TYPES[type].sections.forEach(([nom,set,items],si)=>{if(rubMasq(nom))return;items.forEach(i=>out.push([type+'|'+i,allOkValue(i,set,si)]));othLines(si).forEach(o=>out.push([o.k,allOkValue(o.name,set,si)]))});return out}
   function repaint(){document.querySelectorAll('#dyn .chip').forEach(x=>x.setAttribute('aria-pressed',choices[x.dataset.k]===x.dataset.v));syncAllOk()}
   function fill(){if(!ok())return 0;let n=0;lines().forEach(([k,v])=>{if(choices[k])return;choices[k]=v;AUTOP.set(k,v);AUTO.delete('k:'+k);n++});if(n){repaint();scheduleDraft()}return n}
   function unfill(){let n=0;AUTOP.forEach((v,k)=>{if(choices[k]===v){choices[k]=undefined;n++}});AUTOP=new Map();if(n){repaint();scheduleDraft()}return n}
@@ -2921,7 +3003,9 @@ const H=[
   "« Tout valider » en tête de rubrique remplit toute la rubrique (pièces sur Remplacé, pièces de 2e et 3e niveau sur Contrôlé). Chaque ligne reste modifiable.",
   "Type d'intervention « Préventif » : toutes les cases à valider sont remplies d'office, décochables ; les pièces de 2e et 3e niveau sont sur Contrôlé, à passer en Remplacé à la main si besoin.",
   "SEALCHECK peut être barré quand l'emballage ne permet pas le test.",
-  "« + Ajouter une ligne » pour un point en plus ; « Garder pour les prochains rapports de cette machine » la fait revenir automatiquement."]},
+  "« + Ajouter une ligne » pour un point en plus ; « Garder pour les prochains rapports de cette machine » la fait revenir automatiquement.",
+  "« Retirer » sur le titre d'une rubrique la retire du rapport (ni à remplir, ni dans le PDF) ; on peut la garder retirée pour les prochains rapports du même modèle. « Remettre la rubrique » la fait revenir.",
+  "Liste des modèles : « ⚙ Gérer les modèles ajoutés et leurs rubriques… » corrige ou retire un modèle ajouté par erreur, et remet les rubriques retirées d'un modèle. Réglages gardés sur l'appareil."]},
  {id:'bac',t:['bac'],k:'int',titre:'Bac à ultrasons SI PCF',items:[
   "Rapport de maintenance préventive et qualification (ISO 15883-1). Réponses Conforme / Non conforme / N/A.",
   "Les lignes mesurées ont une case de valeur avec l'attendu et l'unité : la valeur passe en rouge si elle est hors tolérance.",
