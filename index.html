@@ -1225,7 +1225,7 @@ function buildPdf(){
     else if(i===1&&$('cliNA').checked){doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(...MUTED);doc.text('N/A',x+sw/2,y+16,{align:'center'});doc.setFont('helvetica','normal');doc.setFontSize(8);doc.text('Signature client non applicable',x+sw/2,y+21,{align:'center'})}
     doc.roundedRect(x,y+31,sw,7,1.2,1.2,'S');doc.setFont('helvetica',nom?'bold':'normal');doc.setFontSize(9.5);doc.setTextColor(...(nom?FG:[160,166,175]));doc.text(nom||'—',x+2,y+35.8)});
   y+=41;
-  if(VALID){doc.setFont('helvetica','italic');doc.setFontSize(8.5);doc.setTextColor(...MUTED);doc.text(`Rapport relu et validé par ${VALID.nom} le ${VALID.date}.`+(typeof CUR!=='undefined'&&CUR&&CUR.firstAt?` Version modifiée (1re édition le ${fmtStamp(CUR.firstAt)}).`:''),IX,y+2.5);y+=5}
+  if(VALID){doc.setFont('helvetica','italic');doc.setFontSize(8.5);doc.setTextColor(...MUTED);doc.text(`Rapport relu et validé par ${VALID.nom} le ${VALID.date}.`+(typeof verRapport==='function'&&verRapport()>1?` Version V${verRapport()} du rapport (1re édition le ${fmtStamp(CUR.firstAt)}).`:''),IX,y+2.5);y+=5}
   close();
   /* Annexe : photos, deux par ligne */
   if(PHOTOS.length){doc.addPage();y=14;open(nn(),'Photos ('+PHOTOS.length+')');const cw2=(IW-6)/2;
@@ -1686,22 +1686,26 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-voirr]')
   $('histDet').open=true;$('histQ').value=r.ri||r.sn||r.client||'';renderHist();
   const el=$('histList').querySelector(`[data-hopen="${CSS.escape(r.id)}"],[data-hdel="${CSS.escape(r.id)}"]`),it=el&&el.closest('.hist-item');
   if(it){it.scrollIntoView({behavior:'smooth',block:'center'});it.classList.add('flash');setTimeout(()=>it.classList.remove('flash'),2500)}});
+/* Version du rapport (V1 = 1re édition, V2, V3… à chaque modification d'un rapport déjà validé). Juste après l'enregistrement
+   (PDF rangé dans Drive), c'est la version enregistrée ; sinon celle que donnera la prochaine validation. */
+function verRapport(){if(window.__pdfVer)return window.__pdfVer;if(typeof CUR==='undefined'||!CUR||!CUR.id)return 1;const h=HIST.find(x=>x.id===CUR.id);if(!h)return 1;
+  return CUR.enreg&&Date.now()-CUR.enreg<8000?(h.versions||1):(h.versions||1)+1}
 function fmtStamp(t){const d=new Date(t);return `${d.toLocaleDateString('fr-FR')} à ${hhmm(t)}`}
 async function loadHist(){try{const all=await idbDo('readonly',st=>st.getAll(),'h');HIST=(all||[]).sort((a,b)=>b.updatedAt-a.updatedAt)}catch(e){HIST=[]}renderHist()}
 function renderHist(){const q=nzs($('histQ').value),list=q?HIST.filter(r=>nzs([r.ri,r.client,r.modele,r.sn,r.ville].join(' ')).includes(q)):HIST;
   $('histCount').textContent=HIST.length?`(${HIST.length})`:'';
   $('histList').innerHTML=list.length?list.map(r=>`<div class="hist-item${CUR&&CUR.id===r.id?' cur':''}">
     <div class="hi-t"><b>${esc(r.ri||'Sans numéro')}</b><span>${esc(r.client||'Client non renseigné')}</span><span class="meta">${esc([r.modele,r.sn?'sn°'+r.sn:''].filter(Boolean).join(' '))}</span></div>
-    <div class="meta">${esc(r.typeNom||'')}${r.data&&r.data.f&&r.data.f.garantie?' · <b>sous garantie</b>'+(r.data.f.garRi?' (rapport d\'origine '+esc(r.data.f.garRi)+')':''):''}${r.dateInt?' · intervention du '+esc(fmtD(r.dateInt)):''} · généré le ${fmtStamp(r.firstAt)}${r.versions>1?` · modifié ${r.versions-1} fois (dernière fois le ${fmtStamp(r.updatedAt)})`:''}${r.validBy?' · validé par '+esc(r.validBy):''}</div>
+    <div class="meta">${esc(r.typeNom||'')}${r.data&&r.data.f&&r.data.f.garantie?' · <b>sous garantie</b>'+(r.data.f.garRi?' (rapport d\'origine '+esc(r.data.f.garRi)+')':''):''}${r.dateInt?' · intervention du '+esc(fmtD(r.dateInt)):''} · généré le ${fmtStamp(r.firstAt)}${r.versions>1?` · <b>version V${r.versions}</b> (dernière modification le ${fmtStamp(r.updatedAt)})`:''}${r.validBy?' · validé par '+esc(r.validBy):''}</div>
     <div class="drop">${CUR&&CUR.id===r.id?'<span class="pill ok">Ouvert dans le formulaire</span>':`<button type="button" class="btn btn-line" data-hopen="${r.id}">Modifier ce rapport</button>`}<button type="button" class="btn btn-line" data-hdel="${r.id}">Supprimer</button></div></div>`).join('')
     :`<div class="empty">${HIST.length?'Aucun rapport ne correspond à la recherche.':'Aucun rapport pour l\'instant. Chaque rapport validé et généré en PDF est enregistré ici, sur cet appareil, et peut être rappelé pour être corrigé.'}</div>`}
 function renderEdit(){const el=$('editNotice');if(!CUR){el.hidden=true;el.innerHTML='';renderHist();return}
   const r=HIST.find(x=>x.id===CUR.id);el.hidden=false;
-  el.innerHTML=`<div class="notice warn"><b>Modification du rapport ${esc((r&&r.ri)||riVal()||'')}</b><span>Généré le ${fmtStamp(CUR.firstAt)}. Corrigez ce qui doit l'être puis « Générer le PDF » : la version corrigée remplacera l'ancienne dans les rapports enregistrés, et le PDF portera la mention « Version modifiée ».</span></div>`;renderHist()}
+  el.innerHTML=`<div class="notice warn"><b>Modification du rapport ${esc((r&&r.ri)||riVal()||'')}</b><span>Généré le ${fmtStamp(CUR.firstAt)}. Corrigez ce qui doit l'être puis « Générer le PDF » : la version corrigée remplacera l'ancienne dans les rapports enregistrés et dans la GMAO, avec le même n°, et le PDF portera la mention « Version V${(r&&r.versions||1)+1} du rapport ».</span></div>`;renderHist()}
 async function saveHist(){if(!VALID)return;const now=Date.now(),d=draftData(),id=(CUR&&CUR.id)||('r'+now.toString(36)),old=HIST.find(x=>x.id===id);
   const rec={id,ri:riVal(),client:$('client').value.trim(),ville:$('cpville').value.trim(),modele:$('modele').value.trim(),sn:$('sn').value.trim(),typeNom:(typeof kind!=='undefined'&&kind==='pret'?'Soudeuse de prêt – ':'')+TYPES[type].nom,dateInt:$('date').value,
     firstAt:old?old.firstAt:now,updatedAt:now,versions:(old?old.versions:0)+1,validBy:VALID.nom,data:{...d,cur:null,OCRP:[]}};
-  try{await idbDo('readwrite',st=>st.put(rec,id),'h');CUR={id,firstAt:rec.firstAt};await loadHist();
+  try{await idbDo('readwrite',st=>st.put(rec,id),'h');CUR={id,firstAt:rec.firstAt,enreg:Date.now()};await loadHist();
     const extra=HIST.slice(100);for(const x of extra)await idbDo('readwrite',st=>st.delete(x.id),'h');if(extra.length)await loadHist();
     renderEdit();scheduleDraft();$('draftSt').textContent='Rapport enregistré – modifiable dans « Rapports enregistrés »'}
   catch(e){toast('Le rapport n\'a pas pu être enregistré sur cet appareil.')}}
@@ -2092,8 +2096,8 @@ box.addEventListener('submit',async ev=>{ev.preventDefault();const b=box.querySe
 addEventListener('online',()=>soon(800));
 setInterval(()=>{if(pending().length)syncNow(false)},120000);
 render();setTimeout(()=>{IN_FRAME&&!S?askParent().then(()=>soon(300)):soon(300)},2500);
-window.__gmaoSync={syncNow,pending,uuidFor,state:()=>({S,SY,lastErr,IN_FRAME})};
-window.__gmaoApi={url:G.url,key:G.key,token,connected:()=>!!S||IN_FRAME,logout,inFrame:IN_FRAME,dev:DEV};
+window.__gmaoSync={syncNow,pending,uuidFor,mark:(id,v)=>{SY[id]=v;LS('ssti_gmao_sync',SY);render()},state:()=>({S,SY,lastErr,IN_FRAME})};
+window.__gmaoApi={url:G.url,key:G.key,app:G.app,token,connected:()=>!!S||IN_FRAME,logout,inFrame:IN_FRAME,dev:DEV};
 })();
 </script>
 <script>
@@ -2294,13 +2298,18 @@ window.__gmaoMachines={refresh,render,list:()=>M,use:m=>use(m,false),canon};
     const del=ev.target.closest('[data-bdel]');if(del){const x=LIST.find(y=>y.id===del.dataset.bdel);if(!x)return;
       if(del.dataset.armed!=='1'){del.dataset.armed='1';del.textContent='Supprimer ?';setTimeout(()=>{if(del.isConnected){del.dataset.armed='';del.textContent='🗑'}},4000);return}
       LIST=LIST.filter(y=>y.id!==x.id);await putAll(LIST);render();toast('Brouillon supprimé');return}
-    const go=ev.target.closest('[data-bgo]');if(!go)return;const x=LIST.find(y=>y.id===go.dataset.bgo);if(!x){render();return}
+    const go=ev.target.closest('[data-bgo]');if(!go)return;reprendreB(go.dataset.bgo)});
+  async function reprendreB(bid){const x=LIST.find(y=>y.id===bid);if(!x){render();return false}
     const cur=draftData();
     if(vrai(cur))LIST=add(LIST,cur);
     initMes();Object.keys(TYPES).forEach(t=>OTHERS[t]={});pads.forEach(p=>p.clear());choices={};sel.clear();AUTO.clear();VALID=null;
     applyDraft(x.d);
     LIST=LIST.filter(y=>y.id!==x.id);await putAll(LIST);render();
-    scheduleDraft();window.scrollTo({top:0});toast('Brouillon repris : '+label(x.d))});
+    scheduleDraft();window.scrollTo({top:0});toast('Brouillon repris : '+label(x.d));return true}
+  /* Pour la recherche (🔍) : liste, reprise et retrait sans repasser par l'encadré */
+  window.__brouillons={liste:()=>LIST.slice(),courant:()=>kid(draftData()),label,quand,reprendre:reprendreB,
+    retirer:async bid=>{LIST=LIST.filter(y=>y.id!==bid);await putAll(LIST);render()},
+    ranger:async d=>{await ranger(d);return kid(d)}};
   /* Un rapport validé sort des brouillons */
   {const sh=saveHist;saveHist=async function(){const r=await sh.apply(this,arguments);try{const id=kid(draftData());if(LIST.some(x=>x.id===id)){LIST=LIST.filter(x=>x.id!==id);await putAll(LIST);render()}}catch(e){}return r}}
   /* À l'ouverture de l'appli : la liste est proposée */
@@ -2950,7 +2959,7 @@ const H=[
   "Nom du fichier : n° de rapport, modèle, n° de série et client (ex. fictif « 2026-S001 HM660ASV sn°100200 CLINIQUE DEMO.pdf »)."]},
  {id:'save',t:ALL,k:ALL,titre:'Enregistrement, envoi à la GMAO et anciens rapports',items:[
   "Chaque rapport validé part dans la GMAO dès qu'il y a internet (encadré « ☁ Envoi à la GMAO »). Ouvert seul, se connecter une fois avec ses identifiants GMAO.",
-  "« Rapports enregistrés » liste les rapports faits sur l'appareil : « Modifier ce rapport » le rouvre, le PDF corrigé porte la mention « Version modifiée ».",
+  "« Rapports enregistrés » liste les rapports faits sur l'appareil : « Modifier ce rapport » le rouvre, le PDF corrigé porte la mention « Version V2 du rapport », puis V3… à chaque nouvelle modification.",
   "« Nouveau rapport » repart d'un formulaire vide ; le rapport en cours est mis de côté (bandeau « Reprendre ce rapport »). « Effacer » vide une rubrique.",
   "Bouton marche/arrêt : déconnexion de la GMAO. Le rapport en cours et les rapports non envoyés restent sur l'appareil."]},
  {id:'dictee',t:ALL,k:ALL,titre:'Dictée vocale',items:[
@@ -3012,7 +3021,7 @@ function tokens(line){const t=[];let i=0;while(i<line.length){const c=line[i];
   if(c===' '||c==='\n'){i++;continue}
   if(c==='('){let d=1,j=i+1,str='';while(j<line.length&&d){const ch=line[j];if(ch==='\\'){str+=ch+line[j+1];j+=2;continue}if(ch==='(')d++;else if(ch===')'){d--;if(!d)break}str+=ch;j++}t.push({s:dec(str)});i=j+1;continue}
   let j=i;while(j<line.length&&line[j]!==' '&&line[j]!=='(')j++;t.push(line.slice(i,j));i=j}return t}
-function dessinerPage(doc,pi,cv,imgs){const ctx=cv.getContext('2d'),sc=cv.width/PWp;
+function dessinerPage(doc,pi,cv,imgs,fili=true){const ctx=cv.getContext('2d'),sc=cv.width/PWp;
   ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);
   ctx.setTransform(sc,0,0,-sc,0,PHp*sc);/* repère PDF : origine en bas à gauche */
   let st=[],fill='#000',stroke='#000',font='F1',size=12,path=new Path2D(),hasPath=false;
@@ -3042,16 +3051,22 @@ function dessinerPage(doc,pi,cv,imgs){const ctx=cv.getContext('2d'),sc=cv.width/
           ctx.font=`${font==='F3'?'italic ':''}${font==='F2'?'bold ':''}${size}px Helvetica, Arial, sans-serif`;ctx.fillStyle=fill;ctx.textBaseline='alphabetic';ctx.fillText(txt,0,0);ctx.restore();break}
       }}}
   /* Filigrane */
-  ctx.setTransform(1,0,0,1,0,0);ctx.save();ctx.translate(cv.width/2,cv.height/2);ctx.rotate(-Math.PI/5);ctx.globalAlpha=.13;ctx.fillStyle='#b42318';
+  if(!fili)return;ctx.setTransform(1,0,0,1,0,0);ctx.save();ctx.translate(cv.width/2,cv.height/2);ctx.rotate(-Math.PI/5);ctx.globalAlpha=.13;ctx.fillStyle='#b42318';
   ctx.font=`bold ${Math.round(cv.width/11)}px Helvetica, Arial, sans-serif`;ctx.textAlign='center';ctx.fillText('APERÇU – NON VALIDÉ',0,0);ctx.restore()}
 async function images(doc){const out={};await Promise.all(doc.images.map(im=>new Promise(ok=>{const u=URL.createObjectURL(new Blob([im.bytes],{type:'image/jpeg'})),i=new Image();
   i.onload=()=>{out[im.name]=i;ok()};i.onerror=()=>ok();i.src=u})));return out}
 let urlPdf=null;
-async function ouvrir(){let doc;const sv=VALID;
-  try{VALID=null;doc=buildPdf()}catch(e){toast('Aperçu impossible : '+(e.message||e));return}finally{VALID=sv}
+/* o.consult : rapport déjà validé, montré tel qu'il a été édité (recherche 🔍), avec la question « Modifier ce rapport ? » */
+async function ouvrir(o){let doc;const sv=VALID,C=o&&o.consult;
+  try{if(C){VALID={nom:C.validBy||'—',date:new Date(C.updatedAt).toLocaleDateString('fr-FR')};window.__pdfVer=C.versions||1}else VALID=null;doc=buildPdf()}
+  catch(e){toast('Aperçu impossible : '+(e.message||e));if(C&&o.onFin)o.onFin(false);return}finally{VALID=sv;window.__pdfVer=0}
   const ov=document.createElement('div');ov.className='apx';ov.setAttribute('role','dialog');ov.setAttribute('aria-label','Aperçu du rapport PDF');
   const n=doc.getNumberOfPages();
-  ov.innerHTML=`<div class="apx-h"><div><b>Aperçu du rapport</b><br><span>${n} page${n>1?'s':''} · non validé, rien n'est enregistré ni envoyé</span></div>
+  const vC=C?(C.versions||1):0;
+  ov.innerHTML=C?`<div class="apx-h"><div><b>Rapport ${esc(C.ri||'sans numéro')} · version V${vC}</b><br><span>${esc(C.client||'')}${C.validBy?' · validé par '+esc(C.validBy):''} le ${esc(fmtStamp(C.updatedAt))} · ${n} page${n>1?'s':''}</span></div>
+    <div class="apx-z" role="group" aria-label="Affichage"><button type="button" class="btn btn-line" data-apx-fit="page" aria-pressed="true">Page entière</button><button type="button" class="btn btn-line" data-apx-fit="w" aria-pressed="false">Largeur</button><button type="button" class="btn btn-line" data-apx-z="-1" aria-label="Zoom arrière">−</button><button type="button" class="btn btn-line" data-apx-z="1" aria-label="Zoom avant">+</button></div>
+    <div class="drop apx-q"><span class="apx-qt">Modifier ce rapport ? Il deviendra la <b>version V${vC+1}</b>, même n°.</span><button type="button" class="btn btn-main-in" data-apx-modif>✏️ Oui, modifier (V${vC+1})</button><button type="button" class="btn btn-line" data-apx-close>Non, fermer</button></div></div><div class="apx-b"></div>`
+  :`<div class="apx-h"><div><b>Aperçu du rapport</b><br><span>${n} page${n>1?'s':''} · non validé, rien n'est enregistré ni envoyé</span></div>
     <div class="apx-z" role="group" aria-label="Affichage"><button type="button" class="btn btn-line" data-apx-fit="page" aria-pressed="true">Page entière</button><button type="button" class="btn btn-line" data-apx-fit="w" aria-pressed="false">Largeur</button><button type="button" class="btn btn-line" data-apx-z="-1" aria-label="Zoom arrière">−</button><button type="button" class="btn btn-line" data-apx-z="1" aria-label="Zoom avant">+</button></div>
     <div class="drop"><button type="button" class="btn btn-line" data-apx-pdf>Ouvrir le PDF</button>${!$('valModal').hidden?'':'<button type="button" class="btn btn-line" data-apx-val>Valider ce rapport</button>'}<button type="button" class="btn btn-main-in" data-apx-close>Fermer l'aperçu</button></div></div><div class="apx-b"></div>`;
   document.body.appendChild(ov);document.body.style.overflow='hidden';
@@ -3061,14 +3076,15 @@ async function ouvrir(){let doc;const sv=VALID;
     ov.querySelectorAll('[data-apx-fit]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.apxFit===fit)))};
   for(let i=0;i<n;i++){const cv=document.createElement('canvas');cv.width=Math.round(w*dpr);cv.height=Math.round(w*dpr*297/210);
     body.appendChild(cv);lay();const lb=document.createElement('div');lb.className='pg';lb.textContent=`Page ${i+1} / ${n}`;body.appendChild(lb);
-    try{dessinerPage(doc,i,cv,imgs)}catch(e){console.error(e)}
+    try{dessinerPage(doc,i,cv,imgs,!C)}catch(e){console.error(e)}
     await new Promise(r=>setTimeout(r,0))}
   Object.values(imgs).forEach(i=>URL.revokeObjectURL(i.src));
   {const pj=(typeof DOCS!=='undefined'?DOCS:[]).filter(x=>x&&!x.img);if(pj.length){const el=document.createElement('div');el.className='apx-pj';
     el.innerHTML='<b>Documents joints</b> (visibles avec « Ouvrir le PDF ») :<br>'+pj.map(x=>'📎 '+esc(x.name||'document')+(isPdfDoc(x)?' – pages ajoutées à la suite du rapport':' – intégré en pièce jointe du PDF')).join('<br>');body.appendChild(el)}}
   addEventListener('resize',lay);
-  const fermer=()=>{removeEventListener('resize',lay);ov.remove();document.body.style.overflow='';if(urlPdf){URL.revokeObjectURL(urlPdf);urlPdf=null}};
-  ov.addEventListener('click',async ev=>{if(ev.target.closest('[data-apx-close]'))fermer();
+  let fini=false;const fermer=modif=>{removeEventListener('resize',lay);ov.remove();document.body.style.overflow='';if(urlPdf){URL.revokeObjectURL(urlPdf);urlPdf=null}
+    if(C&&!fini){fini=true;o.onFin&&o.onFin(modif===true)}};
+  ov.addEventListener('click',async ev=>{if(ev.target.closest('[data-apx-close]'))fermer();if(ev.target.closest('[data-apx-modif]')){fermer(true);return}
     {const f=ev.target.closest('[data-apx-fit]');if(f){fit=f.dataset.apxFit;zf=1;lay();return}
      const z=ev.target.closest('[data-apx-z]');if(z){zf=Math.min(4,Math.max(.4,zf*(+z.dataset.apxZ>0?1.25:0.8)));lay();return}
      if(ev.target.closest('[data-apx-val]')){fermer();$('btnPdf').click();return}}
@@ -3293,6 +3309,185 @@ document.addEventListener('keydown',ev=>{if(!(ev.ctrlKey||ev.metaKey)||ev.altKey
   if(!z&&!y)return;const t=ev.target;if(t!==document.body&&(!t.closest('main')||t.closest(HORS)))return;
   ev.preventDefault();z?annuler():retablir()});
 (function debut(){if(draftReady)setTimeout(noter,400);else setTimeout(debut,100)})();
+})();
+</script>
+<style>
+/* ===== Recherche de rapports (bouton 🔍 en haut à droite) ===== */
+#btnFind{font-weight:600;white-space:nowrap;flex:none;padding-inline:12px}.fx-t{display:none}
+.bar-in #btnFind{order:3}
+.bar-in #btnFind~#btnQuit .quit-t{display:none}.bar-in #btnFind~#btnQuit{flex:none;padding-inline:12px}
+@media (max-width:760px){.bar-in #btnFind{order:1;margin-left:auto;align-self:flex-start}.bar-in #btnQuit{margin-left:0}}
+@media (max-width:520px){.bar-in #btnFind{flex:none;padding:9px 10px}.fx-t{display:none}}
+.fx-ov{position:fixed;inset:0;z-index:55;background:color-mix(in srgb,var(--fg) 55%,transparent);display:flex;justify-content:center;align-items:flex-start;padding:calc(env(safe-area-inset-top,0px) + 12px) 12px 12px}
+.fx-box{background:var(--surface);color:var(--fg);border-radius:10px;width:100%;max-width:780px;max-height:calc(100dvh - 24px - env(safe-area-inset-top,0px));display:flex;flex-direction:column;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.fx-h{padding:12px;display:grid;gap:8px;border-bottom:1px solid var(--line)}
+.fx-r1{display:flex;gap:8px;align-items:center}
+.fx-r1 input{flex:1;min-width:0;font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
+.fx-f{display:flex;gap:6px;flex-wrap:wrap}
+.fx-f button{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:999px;padding:5px 11px;cursor:pointer}
+.fx-f button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.fx-n{font-size:12.5px;color:var(--muted)}
+.fx-l{overflow:auto;padding:0 12px 14px;-webkit-overflow-scrolling:touch}
+.fx-g{font-weight:700;font-size:12px;margin:12px 0 2px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.fx-i{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-top:1px solid var(--line);padding:9px 0}
+.fx-i .fx-c{flex:1 1 260px;min-width:0}
+.fx-i .meta{font-size:12.5px;color:var(--muted)}
+.fx-pills{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
+.fx-i .drop{display:flex;gap:6px;flex-wrap:wrap}
+.fx-e{padding:18px 0;color:var(--muted);font-size:14px}
+.apx-q{align-items:center}.apx-qt{font-size:13.5px}
+@media (max-width:520px){.apx-q{flex-wrap:wrap!important}.apx-qt{flex-basis:100%}}
+.fx-flash{outline:3px solid var(--accent);outline-offset:3px;border-radius:6px}
+</style>
+<script>
+/* ===== Recherche de rapports : bouton « 🔍 Rechercher » en haut à droite =====
+   Par n° de rapport, client, ville, modèle ou n° de machine (plusieurs mots possibles, accents, tirets et majuscules ignorés :
+   « 2026 S370 la roche sur yon » trouve 2026-S370 à LA ROCHE-SUR-YON). Cherche dans :
+   - le rapport ouvert et les brouillons de cet appareil (à finir) ;
+   - les rapports en cours sur les autres appareils (GMAO, même compte) ;
+   - les rapports validés de cet appareil, avec leur état : dans la GMAO ou pas encore envoyé, PDF rangé dans Drive ou non ;
+   - avec internet et une session GMAO, les rapports de la GMAO faits sur un autre appareil.
+   Un rapport validé s'affiche tel qu'il a été édité, puis « Modifier ce rapport ? » : oui = il devient la version suivante
+   (V2, V3…, même n°) ; non = le rapport qui était ouvert revient tel quel. */
+(()=>{
+const N=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim();
+const toks=q=>N(q).split(' ').filter(Boolean);
+const hay=parts=>{const n=N(parts.filter(Boolean).join(' '));return ' '+n+' '+n.replace(/ /g,'')};
+const ok=(h,T)=>T.every(t=>h.includes(t));
+const driveQ=()=>{try{return JSON.parse(localStorage.getItem('ssti_drive_queue'))||{}}catch(e){return{}}};
+const jour=d=>/^\d{4}-\d{2}-\d{2}$/.test(d||'')?fmtD(d):'';
+const pill=(c,t)=>`<span class="pill ${c}">${esc(t)}</span>`;
+const mach=(mo,sn)=>[mo,sn?'n° '+sn:''].filter(Boolean).join(' ');
+
+/* Bouton en haut à droite, à côté de la déconnexion */
+const bt=document.createElement('button');bt.type='button';bt.className='btn btn-ghost';bt.id='btnFind';
+bt.title='Rechercher un rapport : n° de rapport, client, n° de machine (Ctrl+K)';bt.setAttribute('aria-label','Rechercher un rapport');
+bt.innerHTML='🔍<span class="fx-t"> Rechercher</span>';$('btnQuit').before(bt);
+
+let ov=null,filtre='tous',seq=0,gRows=null,gEtat='',nuage=null,uu=new Map();
+async function uuids(){if(!window.__gmaoSync)return;for(const r of HIST)if(!uu.has(r.id))try{uu.set(r.id,await __gmaoSync.uuidFor(r.id))}catch(e){}}
+
+/* Éléments locaux */
+function locaux(){const L=[],SY=(window.__gmaoSync&&__gmaoSync.state().SY)||{},DQ=driveQ(),B=window.__brouillons;
+  const d=draftData(),f=d.f||{};
+  if(draftHasContent(d)&&!(CUR&&CUR.id)){L.push({k:'cur',g:'fin',ri:riVal()||f.ri,client:f.client,ville:f.cpville,machine:mach(f.modele,f.sn),type:(TYPES[d.type]||{}).nom,date:jour(f.date),
+    p:[pill('warn','En cours – ouvert dans le formulaire')],h:hay([riVal(),f.ri,f.client,f.cpville,f.modele,f.sn,f.contact]),t:Date.now()})}
+  if(B){const cur=B.courant();B.liste().filter(x=>x.id!==cur).forEach(x=>{const g=x.d.f||{};
+    L.push({k:'brouillon',id:x.id,g:'fin',ri:g.ri,client:g.client,ville:g.cpville,machine:mach(g.modele,g.sn),type:(TYPES[x.d.type]||{}).nom,date:jour(g.date),
+      p:[pill('warn','Brouillon – pas encore validé'),`<span class="meta">enregistré ${esc(B.quand(x.at))}</span>`],
+      h:hay([g.ri,g.client,g.cpville,g.modele,g.sn,g.contact,...Object.values(x.d.FAM||{}).map(y=>y&&y.f?[y.f.ri,y.f.modele,y.f.sn].join(' '):'')]),t:x.at})})}
+  HIST.forEach(r=>{const f2=(r.data&&r.data.f)||{},p=[],env=SY[r.id]===r.updatedAt,drv=!!DQ[r.id],prov=!!f2.riProv||/provisoire/i.test(r.ri||'');
+    if(CUR&&CUR.id===r.id)p.push(pill('warn','Ouvert dans le formulaire (modification en cours)'));
+    p.push(pill('ok','Validé'+(r.versions>1?' · V'+r.versions:'')));
+    p.push(env?pill('ok','Dans la GMAO'):pill('bad',SY[r.id]?'Modification pas encore envoyée à la GMAO':'Pas encore envoyé à la GMAO'));
+    if(drv)p.push(pill('warn','PDF pas encore rangé dans Drive'));
+    if(prov)p.push(pill('warn','N° provisoire'));
+    if(f2.garantie)p.push(pill('na','Sous garantie'));
+    L.push({k:'valide',id:r.id,g:'val',ri:r.ri,client:r.client,ville:r.ville,machine:mach(r.modele,r.sn),type:r.typeNom,date:jour(r.dateInt),p,attente:!env||drv,
+      h:hay([r.ri,r.client,r.ville,r.modele,r.sn,r.typeNom,f2.contact,f2.garRi]),t:r.updatedAt,r})});
+  return L}
+
+/* Rapports en cours sur les autres appareils, et rapports de la GMAO */
+async function chargerNuage(){if(!window.gmaoGet)return;const rows=await gmaoGet('brouillons_rapport?select=cle,appareil,appareil_nom,client,numero,machine,type_rapport,maj&order=maj.desc&limit=50').catch(()=>null);
+  if(!Array.isArray(rows))return;const dev=window.__gmaoApi&&__gmaoApi.dev,B=window.__brouillons,locaux=new Set([B?B.courant():'',...(B?B.liste().map(x=>x.id):[])]);
+  nuage=rows.filter(x=>!(x.appareil===dev&&locaux.has(x.cle))).map(x=>({k:'nuage',id:x.cle,g:'fin',ri:x.numero,client:x.client,machine:x.machine,type:x.type_rapport,date:'',
+    p:[pill('warn','En cours'+(x.appareil===dev?' (cet appareil)':' sur '+(x.appareil_nom||'un autre appareil'))),`<span class="meta">modifié le ${esc(new Date(x.maj).toLocaleDateString('fr-FR'))}</span>`],
+    h:hay([x.numero,x.client,x.machine]),t:Date.parse(x.maj)||0}));peindre()}
+async function chercherGmao(T,my){gRows=null;gEtat='';
+  const tt=T.filter(t=>t.length>=2).sort((a,b)=>b.length-a.length).slice(0,3);if(!tt.length){peindre();return}
+  if(!navigator.onLine){gEtat='Pas d\'internet : recherche sur cet appareil seulement.';peindre();return}
+  if(!window.gmaoGet||!(window.__gmaoApi&&__gmaoApi.connected())){gEtat='GMAO non connectée : recherche sur cet appareil seulement (connexion dans « Envoi à la GMAO »).';peindre();return}
+  gEtat='Recherche dans la GMAO…';peindre();
+  const cols=['numero','client','ville','modele','numero_serie','type_machine'],pat=t=>'*'+t.replace(/^(\d{4})([A-Z]+\d+)$/,'$1*$2')+'*';
+  const and='('+tt.map(t=>'or('+cols.map(c=>`${c}.ilike.${pat(t)}`).join(',')+')').join(',')+')';
+  const rows=await gmaoGet(`rapports_intervention?select=id,numero,provisoire,client,ville,modele,numero_serie,date_intervention,type_machine,versions,valide_par,updated_at,app:donnees->>appareil&and=${encodeURIComponent(and)}&order=updated_at.desc&limit=40`).catch(()=>null);
+  if(my!==seq)return;
+  if(!Array.isArray(rows)){gEtat='La GMAO n\'a pas répondu : recherche sur cet appareil seulement.';peindre();return}
+  await uuids();const loc=new Set(uu.values()),dev=window.__gmaoApi&&__gmaoApi.dev;
+  gRows=rows.filter(x=>!loc.has(x.id)).map(x=>({k:'gmao',id:x.id,g:'gmao',ri:x.numero,client:x.client,ville:x.ville,machine:mach(x.modele,x.numero_serie),type:x.type_machine,date:jour(x.date_intervention),
+    p:[pill('ok','Validé'+((x.versions||1)>1?' · V'+x.versions:'')),pill('ok','Dans la GMAO'),...(x.provisoire?[pill('warn','N° provisoire')]:[]),`<span class="meta">${x.app&&x.app===dev?'plus enregistré sur cet appareil':'fait sur un autre appareil'}</span>`],
+    h:hay([x.numero,x.client,x.ville,x.modele,x.numero_serie,x.type_machine]),t:Date.parse(x.updated_at)||0}));
+  gEtat='';peindre()}
+
+/* Affichage */
+const GR={fin:'À finir',val:'Rapports validés sur cet appareil',gmao:'Dans la GMAO (autres appareils)'};
+function peindre(){if(!ov)return;const T=toks(ov.querySelector('#fxQ').value);
+  let all=[...locaux(),...(nuage||[]),...(gRows||[])].filter(x=>!T.length||ok(x.h,T));
+  const cnt={tous:all.length,fin:all.filter(x=>x.g==='fin').length,att:all.filter(x=>x.attente).length,val:all.filter(x=>x.g!=='fin').length};
+  ov.querySelectorAll('[data-fxf]').forEach(b=>{b.setAttribute('aria-pressed',String(b.dataset.fxf===filtre));b.querySelector('i').textContent=cnt[b.dataset.fxf]?` (${cnt[b.dataset.fxf]})`:''});
+  if(filtre==='fin')all=all.filter(x=>x.g==='fin');else if(filtre==='att')all=all.filter(x=>x.attente);else if(filtre==='val')all=all.filter(x=>x.g!=='fin');
+  ov.querySelector('.fx-n').textContent=gEtat||(T.length?'':'Tapez un n° de rapport, un client, une ville ou un n° de machine. Sans recherche : tout ce qui est sur cet appareil.');
+  const out=[];['fin','val','gmao'].forEach(g=>{const it=all.filter(x=>x.g===g).sort((a,b)=>(b.attente?1:0)-(a.attente?1:0)||b.t-a.t).slice(0,80);if(!it.length)return;
+    out.push(`<div class="fx-g">${GR[g]} (${it.length})</div>`);
+    it.forEach(x=>out.push(`<div class="fx-i"><span class="fx-c"><b>${esc(x.ri||'Sans numéro')}</b> · ${esc(x.client||'Client non renseigné')}${x.ville?' <span class="meta">('+esc(x.ville)+')</span>':''}
+      <br><span class="meta">${esc([x.machine,x.type,x.date&&'intervention du '+x.date].filter(Boolean).join(' · '))}</span><span class="fx-pills">${x.p.join('')}</span></span>
+      <span class="drop">${bouton(x)}</span></div>`))});
+  ov.querySelector('.fx-l').innerHTML=out.join('')||`<div class="fx-e">${T.length?'Aucun rapport ne correspond'+(gRows===null&&!gEtat?'':' sur cet appareil'+(gRows?' ni dans la GMAO':''))+'.':'Aucun rapport sur cet appareil pour l\'instant.'}</div>`}
+function bouton(x){const k=`data-fxk="${x.k}" data-fxid="${esc(x.id||'')}"`;
+  if(x.k==='cur')return`<button type="button" class="btn btn-line" ${k}>Voir</button>`;
+  if(x.k==='brouillon')return`<button type="button" class="btn btn-main-in" ${k}>Reprendre</button>`;
+  if(x.k==='nuage')return`<button type="button" class="btn btn-line" ${k}>Reprendre…</button>`;
+  return`<button type="button" class="btn btn-main-in" ${k}>Voir le rapport</button>`}
+
+function ouvrirPanneau(){if(ov){ov.querySelector('#fxQ').focus();return}
+  ov=document.createElement('div');ov.className='fx-ov';
+  ov.innerHTML=`<div class="fx-box" role="dialog" aria-modal="true" aria-label="Rechercher un rapport"><div class="fx-h">
+    <div class="fx-r1"><input id="fxQ" type="search" placeholder="N° de rapport, client, ville, n° de machine…" autocomplete="off" enterkeyhint="search"><button type="button" class="btn btn-line" data-fxx aria-label="Fermer la recherche">✕</button></div>
+    <div class="fx-f" role="group" aria-label="Filtrer"><button type="button" data-fxf="tous">Tous<i></i></button><button type="button" data-fxf="fin">À finir<i></i></button><button type="button" data-fxf="att">Pas envoyés (GMAO / Drive)<i></i></button><button type="button" data-fxf="val">Validés<i></i></button></div>
+    <div class="fx-n" role="status"></div></div><div class="fx-l"></div></div>`;
+  document.body.appendChild(ov);document.body.style.overflow='hidden';
+  const q=ov.querySelector('#fxQ');let tm;
+  q.addEventListener('input',()=>{peindre();clearTimeout(tm);const my=++seq;tm=setTimeout(()=>chercherGmao(toks(q.value),my),400)});
+  ov.addEventListener('click',ev=>{if(ev.target===ov||ev.target.closest('[data-fxx]')){fermerPanneau();return}
+    const f=ev.target.closest('[data-fxf]');if(f){filtre=f.dataset.fxf;peindre();return}
+    const b=ev.target.closest('[data-fxk]');if(b)agir(b)});
+  peindre();setTimeout(()=>q.focus(),30);chargerNuage();uuids()}
+function fermerPanneau(){if(!ov)return;ov.remove();ov=null;document.body.style.overflow='';seq++}
+bt.onclick=ouvrirPanneau;
+addEventListener('keydown',e=>{if(e.key==='Escape'&&ov&&!document.querySelector('.apx')){fermerPanneau();return}
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();ouvrirPanneau()}});
+
+/* Actions */
+const vider=()=>{initMes();Object.keys(TYPES).forEach(t=>OTHERS[t]={});pads.forEach(p=>p.clear());choices={};sel.clear();AUTO.clear();VALID=null};
+let consultation=false;
+async function consulter(r){if(consultation)return;fermerPanneau();
+  const suite=r.versions>0?(r.versions||1)+1:2;
+  if(CUR&&CUR.id===r.id){window.__apercuPdf({consult:r,onFin:m=>{if(m)toast(`Rapport ${r.ri||''} ouvert : corrigez puis « Générer le PDF » (version V${suite}).`)}});return}
+  const prev=draftData(),had=draftHasContent(prev);let bid=null;
+  if(had&&window.__brouillons)try{bid=await __brouillons.ranger(prev)}catch(e){}  /* sécurité : le rapport ouvert est d'abord mis de côté */
+  consultation=true;
+  try{vider();applyDraft({...r.data,cur:{id:r.id,firstAt:r.firstAt}});window.scrollTo({top:0})}
+  catch(e){consultation=false;vider();applyDraft(prev);if(bid&&window.__brouillons)await __brouillons.retirer(bid);toast('Ce rapport ne peut pas être affiché.');return}
+  window.__apercuPdf({consult:r,onFin:async modif=>{consultation=false;
+    if(modif){scheduleDraft();toast(`Rapport ${r.ri||''} ouvert : corrigez puis « Générer le PDF » (version V${suite}).`+(had?' Le rapport qui était ouvert est dans les brouillons.':''));return}
+    vider();applyDraft(prev);if(bid&&window.__brouillons)await __brouillons.retirer(bid);scheduleDraft();toast('Rapport fermé sans modification')}})}
+async function importerGmao(id,b){b.disabled=true;const t0=b.textContent;b.textContent='Chargement…';
+  try{const rows=await gmaoGet(`rapports_intervention?select=id,numero,client,ville,modele,numero_serie,date_intervention,type_machine,versions,valide_par,updated_at,donnees&id=eq.${encodeURIComponent(id)}`);
+    const x=Array.isArray(rows)&&rows[0],dn=x&&x.donnees;
+    if(!dn||!dn.f||!dn.type){toast('Ce rapport n\'a que son PDF dans la GMAO (ancien rapport) : il s\'ouvre depuis la GMAO.');window.open(window.__gmaoApi&&__gmaoApi.app?__gmaoApi.app+'rapports':'https://weld-loaner-ledger.lovable.app/rapports','_blank','noopener');return}
+    const {source,appareil,rapport_local,genere_le,modifie_le,documents_omis,photos_omises,...data}=dn;
+    const lid=rapport_local&&!HIST.some(h=>h.id===rapport_local)?rapport_local:'g'+x.id;
+    const upd=Date.parse(x.updated_at)||Date.now();
+    const rec={id:lid,ri:x.numero||'',client:x.client||'',ville:x.ville||'',modele:x.modele||'',sn:x.numero_serie||'',typeNom:x.type_machine||'',dateInt:x.date_intervention||'',
+      firstAt:Date.parse(genere_le)||upd,updatedAt:upd,versions:x.versions||1,validBy:x.valide_par||'',data:{...data,cur:null,OCRP:[]}};
+    await idbDo('readwrite',st=>st.put(rec,lid),'h');
+    try{const m=JSON.parse(localStorage.getItem('ssti_uuid_map')||'{}');m[lid]=x.id;localStorage.setItem('ssti_uuid_map',JSON.stringify(m))}catch(e){}
+    uu.set(lid,x.id);if(window.__gmaoSync&&__gmaoSync.mark)__gmaoSync.mark(lid,upd);
+    await loadHist();
+    if(documents_omis||(data.DOCS||[]).some(d=>d&&!d.img))toast('Documents joints du rapport d\'origine non disponibles ici (seulement leur nom).');
+    await consulter(HIST.find(h=>h.id===lid)||rec)}
+  catch(e){toast('Rapport impossible à charger depuis la GMAO'+(e&&e.message?' ('+e.message+')':''))}
+  finally{if(b.isConnected){b.disabled=false;b.textContent=t0}}}
+async function agir(b){const k=b.dataset.fxk,id=b.dataset.fxid;
+  if(k==='cur'){fermerPanneau();window.scrollTo({top:0,behavior:'smooth'});return}
+  if(k==='brouillon'){const cur=draftData();
+    if(draftHasContent(cur)&&!b.dataset.armed){b.dataset.armed=1;b.textContent='Confirmer : le rapport ouvert ira dans les brouillons';setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.textContent='Reprendre'}},5000);return}
+    fermerPanneau();if(window.__brouillons&&!(await __brouillons.reprendre(id)))toast('Brouillon introuvable');return}
+  if(k==='nuage'){fermerPanneau();const z=document.getElementById('xferSync'),bb=z&&z.querySelector(`[data-brep="${CSS.escape(id)}"]`),el=bb?bb.closest('.att-i'):z;
+    if(el){el.scrollIntoView({behavior:'smooth',block:'center'});el.classList.add('fx-flash');setTimeout(()=>el.classList.remove('fx-flash'),2500);toast('« Reprendre ici » ouvre ce rapport sur cet appareil')}else toast('Rapport en cours sur un autre appareil : liste « 📲 » dans « Rapports enregistrés »');return}
+  if(k==='valide'){const r=HIST.find(x=>x.id===id);if(r)consulter(r);return}
+  if(k==='gmao')importerGmao(id,b)}
+window.__rechercheRapports={ouvrir:ouvrirPanneau,consulter};
 })();
 </script>
 <script>
