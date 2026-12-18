@@ -84,6 +84,7 @@ input::placeholder,textarea::placeholder{color:color-mix(in srgb,var(--muted) 70
 .row .t{flex:1;min-width:170px}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{font:inherit;font-size:13px;font-weight:500;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--muted);cursor:pointer;min-height:34px}
+.vcons{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:13px;color:var(--muted)}.vcons .chip{min-width:38px;font-size:16px;padding:4px 10px}.vcons input{width:64px;text-align:center;padding:6px}
 .tcm .chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--surface)}
 .chip[aria-pressed="true"].c{background:var(--ok);border-color:var(--ok);color:var(--surface)}
 .chip[aria-pressed="true"].r{background:var(--repl);border-color:var(--repl);color:var(--surface)}
@@ -283,7 +284,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding-top:4px}
 .suivi-item .meta{font-size:12px;color:var(--muted)}
 .suivi-h{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center}
 .vatt{font-size:11.5px;color:var(--muted);white-space:nowrap;margin-right:2px}
-.vin{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--muted)}.vin input{width:84px;padding:6px 8px;text-align:right}.vin input.vout{border-color:var(--bad);background:var(--bad-soft);color:var(--bad)}
+.vin{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--muted)}.vin input{width:84px;padding:6px 8px;text-align:right}.vin input.vout{border-color:var(--bad);background:var(--bad-soft);color:var(--bad)}#mesBody input.vout{border-color:var(--bad);background:var(--bad-soft);color:var(--bad)}
 .btn-ar:disabled{opacity:.4;cursor:default}
 .btn-ar .apx-t{display:none}.bar-act .btn-ar{flex:none;font-size:18px;line-height:1;padding:9px 12px}
 @media (max-width:520px){.bar-act{gap:6px}.bar-act .btn-ar,.bar-in #btnBrouillon,.bar-in #btnApercu,.bar-in #btnHelp{padding:9px 8px}}
@@ -984,22 +985,36 @@ initMes();
 /* Impulsion : refroidissement en temps (s) ou en température (°C), au choix pour chaque emballage (selon le client) */
 const TC_IMP='tc – temps de refroidissement (s)',TC_IMP_T='tc – température de refroidissement (°C)';
 const tcTemp=b=>type==='impul'&&choices['impul|tcm|'+b]==='temp';
-const tcLabel=(c,b)=>c[0]===TC_IMP&&tcTemp(b)?[TC_IMP_T,'°C']:[c[0],c[2]];
+/* Défilement : vitesse de consigne réglable par emballage (boutons − / + ou saisie), 10 m/min par défaut.
+   Rangée dans choices['defil|vcons|<emballage>'] (absente = 10) : les anciens rapports gardent leur place dans le tableau des relevés. */
+const VIT_DEF='Vitesse de scellage mesurée (m/min) – attendu 10 m/min ±10 %',VIT_CONS=10;
+const vNum=x=>{const n=parseFloat(String(x??'').replace(',','.'));return isNaN(n)?null:n};
+const fmtN=n=>String(Math.round(n*100)/100).replace('.',',');
+const vCons=b=>{const n=vNum(choices['defil|vcons|'+b]);return n!=null&&n>0?n:VIT_CONS};
+const vitLabel=b=>`Vitesse de scellage mesurée (m/min) – attendu ${fmtN(vCons(b))} m/min ±10 %`;
+const vitOut=(b,val)=>{const n=vNum(val),c=vCons(b);return n!=null&&Math.abs(n-c)>c*0.1+1e-9};
+const tcLabel=(c,b)=>c[0]===TC_IMP&&tcTemp(b)?[TC_IMP_T,'°C']:c[0]===VIT_DEF?[vitLabel(b),c[2]]:[c[0],c[2]];
 function mesHTML(){const t=TYPES[type],S=MES[type],inp=(id,l,val,i,attr)=>`<div class="f"><label for="${id}">${esc(l)}</label><input id="${id}" class="mono" value="${esc(val??'')}" ${attr} inputmode="${i&&(t.champs[i][2]||t.champs[i][4]==='num')?'decimal':'text'}" ${i?'':`placeholder="${esc(t.blocPh||'BOP, ULTRA…')}"`}></div>`;const BL=t.bloc||'Emballage';
   const com=t.champs.map((c,i)=>c[3]&&c[5]!=='cache'?inp(`mc_${type}_${i}`,c[0],S.com[i],i,`data-com="${i}"`):'').join('');
   return (com?`<div class="grid">${com}</div>`:'')+S.emb.map((vals,b)=>`<div class="emb"><div class="emb-h"><b>${BL} ${b+1}${t.blocNum&&(vals[0]||vals[t.blocNum])?' – '+esc([vals[0],vals[t.blocNum]?'n° '+vals[t.blocNum]:''].filter(Boolean).join(' ')):''}</b>${S.emb.length>1?`<button type="button" class="link" data-rmemb="${b}">Retirer</button>`:''}</div><div class="grid">`+
-    t.champs.map((c,i)=>c[3]||c[5]==='cache'?'':(type==='impul'&&c[0]===TC_IMP)?inp(`m_${type}_${b}_${i}`,tcLabel(c,b)[0],vals[i],i,`data-emb="${b}" data-i="${i}"`).replace(/<\/div>$/,`<div class="tcm" role="group" aria-label="Refroidissement en temps ou en température" style="display:flex;gap:6px;margin-top:6px"><button type="button" class="chip" data-tcm="${b}" data-v="temps" aria-pressed="${!tcTemp(b)}">Temps (s)</button><button type="button" class="chip" data-tcm="${b}" data-v="temp" aria-pressed="${tcTemp(b)}">Température (°C)</button></div></div>`):inp(`m_${type}_${b}_${i}`,c[0],vals[i],i,`data-emb="${b}" data-i="${i}"`)).join('')+'</div></div>').join('')+
+    t.champs.map((c,i)=>c[3]||c[5]==='cache'?'':(type==='impul'&&c[0]===TC_IMP)?inp(`m_${type}_${b}_${i}`,tcLabel(c,b)[0],vals[i],i,`data-emb="${b}" data-i="${i}"`).replace(/<\/div>$/,`<div class="tcm" role="group" aria-label="Refroidissement en temps ou en température" style="display:flex;gap:6px;margin-top:6px"><button type="button" class="chip" data-tcm="${b}" data-v="temps" aria-pressed="${!tcTemp(b)}">Temps (s)</button><button type="button" class="chip" data-tcm="${b}" data-v="temp" aria-pressed="${tcTemp(b)}">Température (°C)</button></div></div>`):(type==='defil'&&c[0]===VIT_DEF)?inp(`m_${type}_${b}_${i}`,vitLabel(b),vals[i],i,`data-emb="${b}" data-i="${i}" data-vitm="${b}"`).replace('class="mono"',`class="mono${vitOut(b,vals[i])?' vout':''}"`).replace(/<\/div>$/,`<div class="vcons" role="group" aria-label="Vitesse de consigne (m/min)"><span>Consigne</span><button type="button" class="chip" data-vstep="${b}" data-d="-1" aria-label="Baisser la consigne">−</button><input class="mono" data-vcons="${b}" inputmode="decimal" value="${esc(fmtN(vCons(b)))}" aria-label="Vitesse de consigne (m/min)"><span>m/min</span><button type="button" class="chip" data-vstep="${b}" data-d="1" aria-label="Monter la consigne">+</button></div></div>`):inp(`m_${type}_${b}_${i}`,c[0],vals[i],i,`data-emb="${b}" data-i="${i}"`)).join('')+'</div></div>').join('')+
     `<div><button type="button" class="btn btn-line" id="addEmb">Ajouter ${BL==='Cycle'?'un cycle':'un emballage'}</button></div>`}
-$('dyn').addEventListener('input',ev=>{const d=ev.target.dataset;if(d.emb!=null)MES[type].emb[+d.emb][+d.i]=ev.target.value;else if(d.com!=null)MES[type].com[+d.com]=ev.target.value});
+$('dyn').addEventListener('input',ev=>{const d=ev.target.dataset;if(d.emb!=null)MES[type].emb[+d.emb][+d.i]=ev.target.value;else if(d.com!=null)MES[type].com[+d.com]=ev.target.value;
+  if(d.vitm!=null)ev.target.classList.toggle('vout',vitOut(+d.vitm,ev.target.value));
+  if(d.vcons!=null){const b=+d.vcons,n=vNum(ev.target.value);if(n!=null&&n>0&&n!==VIT_CONS)choices['defil|vcons|'+b]=fmtN(n);else delete choices['defil|vcons|'+b];vitRefresh(b);scheduleDraft()}});
+/* Après un changement de consigne : libellé « attendu … » et contrôle ±10 % de la valeur mesurée, sans redessiner (le curseur reste en place) */
+function vitRefresh(b){const m=document.querySelector(`#mesBody [data-vitm="${b}"]`);if(!m)return;const l=document.querySelector(`label[for="${m.id}"]`);if(l)l.textContent=vitLabel(b);m.classList.toggle('vout',vitOut(b,m.value))}
 $('dyn').addEventListener('click',ev=>{
   {const m=ev.target.closest('[data-tcm]');if(m){const b=+m.dataset.tcm,k='impul|tcm|'+b,temp=m.dataset.v==='temp',i=TYPES.impul.champs.findIndex(c=>c[0]===TC_IMP),row=MES.impul.emb[b];
     if(temp===tcTemp(b))return;if(temp)choices[k]='temp';else delete choices[k];
     if(row&&i>=0){const v=String(row[i]||'').trim(),dv=TYPES.impul.champs[i][1];if(temp&&v===dv)row[i]='';else if(!temp&&!v)row[i]=dv}
     $('mesBody').innerHTML=mesHTML();markAuto();scheduleDraft();const f=$(`m_impul_${b}_${i}`);f&&f.focus();return}}
+  {const st=ev.target.closest('[data-vstep]');if(st){const b=+st.dataset.vstep,n=Math.max(1,Math.round((vCons(b)+(+st.dataset.d))*100)/100);
+    if(n!==VIT_CONS)choices['defil|vcons|'+b]=fmtN(n);else delete choices['defil|vcons|'+b];const f=document.querySelector(`#mesBody [data-vcons="${b}"]`);if(f)f.value=fmtN(n);vitRefresh(b);scheduleDraft();return}}
   if(ev.target.closest('#addEmb')){const S=MES[type],nb=newEmb(type);nb[0]='';S.emb.push(nb);$('mesBody').innerHTML=mesHTML();markAuto();const f=$(`m_${type}_${S.emb.length-1}_0`);f&&f.focus();return}
   const r=ev.target.closest('[data-rmemb]');if(!r)return;
   if(!r.dataset.armed){r.dataset.armed=1;r.textContent='Confirmer';setTimeout(()=>{if(r.isConnected){delete r.dataset.armed;r.textContent='Retirer'}},4000);return}
-  {const rb=+r.dataset.rmemb,n=MES[type].emb.length;if(type==='impul'){for(let b=rb;b<n;b++){const nx=choices['impul|tcm|'+(b+1)];if(nx)choices['impul|tcm|'+b]=nx;else delete choices['impul|tcm|'+b]}}}
+  {const rb=+r.dataset.rmemb,n=MES[type].emb.length;const kp=type==='impul'?'impul|tcm|':type==='defil'?'defil|vcons|':'';if(kp){for(let b=rb;b<n;b++){const nx=choices[kp+(b+1)];if(nx)choices[kp+b]=nx;else delete choices[kp+b]}}}
   MES[type].emb.splice(+r.dataset.rmemb,1);AUTO.clear();$('mesBody').innerHTML=mesHTML();markAuto()});
 $('typeSel').addEventListener('click',ev=>{const b=ev.target.closest('[data-type]');if(!b||b.dataset.type===type)return;type=b.dataset.type;
   {const f=$('fab'),def=TYPES[type].fab||'HAWO';if(!f.value.trim()||f.value==='HAWO'||f.value==='MEDISAFE')f.value=def}
@@ -1217,6 +1232,7 @@ function buildPdf(){
   open(nn(),'Relevés de mesures'+(choices.mesNA?' – non applicable':S.emb.length>1?` – ${S.emb.length} ${(t.bloc||'emballage').toLowerCase()}s`:''));
   const com=t.champs.map((c,i)=>c[3]&&c[5]!=='cache'?[lab(c[0]),withU(S.com[i],c[2])]:null).filter(Boolean);if(com.length)fields(com,4);
   S.emb.forEach((vals,b)=>{const ps=t.champs.map((c,i)=>(c[3]||c[5]==='cache'||i===0||i===t.blocNum||(c[0]===LOT_EMB&&!String(vals[i]||'').trim()))?null:(([l,u])=>[lab(l),withU(vals[i],u)])(tcLabel(c,b))).filter(Boolean);
+    if(type==='defil'){const k=ps.findIndex(p=>p[0].startsWith('Vitesse de scellage mesurée'));if(k>=0)ps.splice(k,0,['Vitesse consigne',withU(fmtN(vCons(b)),'m/min')])}
     pageCheck(Math.ceil(ps.length/4)*15+12);const y0=y;
     doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(...NAVY);doc.text(`${t.bloc||'Emballage'} ${b+1}`+((vals[0]||(t.blocNum&&vals[t.blocNum]))?' – '+[vals[0],t.blocNum&&vals[t.blocNum]?'n° '+vals[t.blocNum]:''].filter(Boolean).join(' '):''),IX+3,y+5.2);y+=8;
     fields(ps,4,IX+3,IW-6);y+=0.5;doc.setDrawColor(...LINE);doc.roundedRect(IX,y0,IW,y-y0,1.6,1.6,'S');y+=3});
@@ -1316,6 +1332,7 @@ function valReport(){const t=TYPES[type],S=MES[type],miss=[],warn=[];
   if(!sel.size)warn.push('Aucun appareil de mesure sélectionné');
   const exp=EQ.filter(e=>sel.has(e.id)&&status(e).k==='bad');if(exp.length)warn.push('Appareil utilisé avec certificat expiré : '+exp.map(e=>e.n).join(', '));
   if(!choices.mesNA&&!S.emb.some(r=>r.some((v,i)=>i>0&&t.champs[i]&&t.champs[i][0]!==LOT_EMB&&v&&String(v).trim())))warn.push('Aucun relevé de mesure saisi');
+  if(type==='defil'&&!choices.mesNA){const vi=t.champs.findIndex(c=>c[0]===VIT_DEF);if(vi>=0)S.emb.forEach((r,b)=>{if(vitOut(b,r[vi]))warn.push(`Vitesse hors tolérance (emballage ${b+1}) : ${r[vi]} m/min mesurés pour une consigne de ${fmtN(vCons(b))} m/min (±10 %)`)})}
   if(!pads[0].used)warn.push('Signature du technicien absente');
   if(!pads[1].used&&!$('cliNA').checked)warn.push('Signature du client absente');
   const auto=[...document.querySelectorAll('.auto')];
