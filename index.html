@@ -174,6 +174,10 @@ body[data-kind="pret"] #ocrSec,body[data-mtype="bac"] #ocrSec{display:none!impor
   padding-block:calc(16px + env(safe-area-inset-top,0px)) calc(16px + env(safe-area-inset-bottom,0px));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 .modal-in{background:var(--surface);color:var(--fg);border-radius:12px;width:100%;max-width:560px;max-height:100%;overflow:auto;padding:18px;display:grid;gap:12px;border:1px solid var(--line)}
 .modal-in h2{margin:0;font-size:17px}
+.mef{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}.mef .btn{padding:5px 10px;font-size:13px;display:inline-flex;align-items:center;gap:6px}
+.mef-p{display:inline-block;width:11px;height:11px;border-radius:50%}
+.mef-ap{margin-top:6px;padding:8px 10px;border:1px dashed var(--line);border-radius:6px;font-size:14px;line-height:1.45}.mef-ap[hidden]{display:none}
+.mef-l{display:block;font-size:11.5px;color:var(--muted);margin-bottom:2px}
 .rub-btn{margin-left:auto;font-size:12.5px;font-weight:500;white-space:nowrap}.rub-btn+.allok{margin-left:12px}
 .rub-masq>h2{opacity:.75}.rub-masq .sec-clear{display:none}.rub-masq>.body{padding-block:6px}
 .gm-c h3{margin:6px 0 4px;font-size:14.5px}.gm-p{margin:2px 0;font-size:13px;color:var(--muted)}
@@ -1080,11 +1084,37 @@ document.addEventListener('click',ev=>{const a=ev.target.closest('[data-delp],[d
   if(a.dataset.delp)PHOTOS=PHOTOS.filter(p=>p.id!==a.dataset.delp);else DOCS=DOCS.filter(d=>d.id!==a.dataset.deld);renderMedia()});
 
 /* PDF : même présentation que le formulaire (cartes numérotées, champs encadrés, choix en pastilles) */
+/* ===== Texte mis en forme (Remarques / divers, SAV / remarques) : **gras** et [rouge]couleur[/rouge] =====
+   Le texte reste du texte simple (brouillons, GMAO, lecture des notes) ; les repères ne sont jamais imprimés. */
+const COUL_TXT={rouge:[200,30,30],bleu:[25,90,180],vert:[30,130,60],orange:[215,110,0]};
+function richParse(txt){const paras=[];let b=false,c=null;
+  String(txt||'').split('\n').forEach(l=>{const runs=[];let i=0;const re=/\*\*|\[(rouge|bleu|vert|orange)\]|\[\/(?:rouge|bleu|vert|orange)?\]/g;let m;
+    while((m=re.exec(l))){if(m.index>i)runs.push({t:l.slice(i,m.index),b,c});
+      if(m[0]==='**')b=!b;else if(m[1])c=m[1];else c=null;i=re.lastIndex}
+    if(i<l.length)runs.push({t:l.slice(i),b,c});paras.push(runs)});
+  return paras}
+const richPlain=txt=>richParse(txt).map(r=>r.map(x=>x.t).join('')).join('\n');
+const richMarque=txt=>/\*\*|\[\/?(rouge|bleu|vert|orange)?\]/.test(String(txt||''));
+function richWrap(doc,txt,w){const out=[];
+  richParse(txt).forEach(runs=>{let line=[],lw=0;
+    const push=(t,b,c)=>{const last=line[line.length-1];if(last&&last.b===b&&last.c===c)last.t+=t;else line.push({t,b,c})};
+    runs.forEach(r=>r.t.split(/(\s+)/).forEach(pc=>{if(!pc)return;doc.setFont('helvetica',r.b?'bold':'normal');const pw=doc.getTextWidth(pc);
+      if(/^\s+$/.test(pc)){if(line.length){push(pc,r.b,r.c);lw+=pw}return}
+      if(lw+pw>w&&line.length){const l=line[line.length-1];l.t=l.t.replace(/\s+$/,'');out.push(line);line=[];lw=0}
+      push(pc,r.b,r.c);lw+=pw}));
+    out.push(line)});
+  doc.setFont('helvetica','normal');return out.length?out:[[]]}
+function richDraw(doc,line,x,y,fg){let cx=x;line.forEach(r=>{if(!r.t)return;doc.setFont('helvetica',r.b?'bold':'normal');doc.setTextColor(...(r.c?COUL_TXT[r.c]:fg));doc.text(r.t,cx,y);cx+=doc.getTextWidth(r.t)});
+  doc.setFont('helvetica','normal');doc.setTextColor(...fg)}
 function buildPdf(){
   const doc=new MiniPDF();
   const W=210,M=12,CW=W-2*M,P=4,IX=M+P,IW=CW-2*P,BOT=279;
   /* Charte : tons gris clairs */
   const NAVY=[64,70,79],SOFT=[238,240,243],LINE=[210,214,220],MUTED=[105,112,122],FG=[33,37,43],NUM=[150,156,165],BAND=[232,235,239];
+  /* Bloc de texte libre avec gras et couleurs (Remarques / divers, SAV / remarques) */
+  function blocRiche(txt){doc.setFont('helvetica','normal');doc.setFontSize(9.5);const ls=richWrap(doc,txt||'—',IW-4),bh=ls.length*4.6+3.6;
+    if(y+bh<=BOT){doc.setDrawColor(...LINE);doc.roundedRect(IX,y,IW,bh,1.2,1.2,'S');ls.forEach((l,i)=>richDraw(doc,l,IX+2,y+5+i*4.6,FG));y+=bh+2}
+    else ls.forEach(l=>{pageCheck(5);doc.setFontSize(9.5);richDraw(doc,l,IX+2,y+3.5,FG);y+=4.6})}
   const COL={c:[44,122,63],r:[31,98,176],n:[107,116,128],k:[179,38,30]};
   let y=14,card=null,secN=0;const nn=()=>String(++secN).padStart(2,'0');
   const v=id=>($(id).value||'').trim();
@@ -1190,9 +1220,7 @@ function buildPdf(){
     fields(ps,4,IX+3,IW-6);y+=0.5;doc.setDrawColor(...LINE);doc.roundedRect(IX,y0,IW,y-y0,1.6,1.6,'S');y+=3});
   y-=1;close();
   open(nn(),'Remarques / divers');doc.setFont('helvetica','normal');doc.setFontSize(9.5);
-  {const ls=doc.splitTextToSize(v('rem')||'—',IW-4),bh=ls.length*4.6+3.6;
-    if(y+bh<=BOT){doc.setDrawColor(...LINE);doc.roundedRect(IX,y,IW,bh,1.2,1.2,'S');doc.setTextColor(...FG);doc.text(ls,IX+2,y+5,{lineHeightFactor:1.4});y+=bh+2}
-    else ls.forEach(l=>{pageCheck(5);doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(...FG);doc.text(l,IX+2,y+3.5);y+=4.6})}
+  blocRiche(v('rem'));
   close();
   open(nn(),'Conclusion',70);qcm('Appareil conforme','ok',choices.conforme,true);
   {const pr=fmtD(v('prochaine'));doc.setDrawColor(...LINE);doc.line(IX,y,IX+IW,y);doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(...FG);doc.text('Prochaine révision préconisée',IX,y+4.8);
@@ -1220,9 +1248,7 @@ function buildPdf(){
     fields(crit,crit.length);qcm('Intégrité de la soudure','ok',choices['pret|integ'],false)}
   close();
   open(nn(),'SAV / remarques');doc.setFont('helvetica','normal');doc.setFontSize(9.5);
-  {const ls=doc.splitTextToSize(v('pSav')||'—',IW-4),bh=ls.length*4.6+3.6;
-    if(y+bh<=BOT){doc.setDrawColor(...LINE);doc.roundedRect(IX,y,IW,bh,1.2,1.2,'S');doc.setTextColor(...FG);doc.text(ls,IX+2,y+5,{lineHeightFactor:1.4});y+=bh+2}
-    else ls.forEach(l=>{pageCheck(5);doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(...FG);doc.text(l,IX+2,y+3.5);y+=4.6})}
+  blocRiche(v('pSav'));
   close();
   open(nn(),'Conclusion',70);qcm('Conformité machine','ok',choices.conforme,true);
   {doc.setDrawColor(...LINE);doc.line(IX,y,IX+IW,y);y+=2}
@@ -2492,6 +2518,28 @@ window.__gmaoMachines={refresh,render,list:()=>M,use:m=>use(m,false),canon};
   /* Modèle rempli par la GMAO, le QR code ou la lecture des notes : le menu suit */
   setInterval(()=>{if(document.activeElement!==I&&(I.value!==last||type+(typeof kind!=='undefined'?kind:'')!==lastT)){if(I.value!==last&&window.modeleType(I.value))free=false;paint()}},700);
   paint()})();
+/* ===== Barre de mise en forme des remarques (gras, couleurs) avec aperçu ; imprimée dans le PDF (blocRiche) ===== */
+(()=>{const CH=[['rouge','#c81e1e','Rouge'],['bleu','#195ab4','Bleu'],['vert','#1e823c','Vert'],['orange','#d76e00','Orange']];
+  const RE=/\*\*|\[\/?(?:rouge|bleu|vert|orange)?\]/g;
+  const apercu=txt=>richParse(txt).map(runs=>runs.map(r=>{let h=esc(r.t);if(r.b)h=`<b>${h}</b>`;return r.c?`<span style="color:${CH.find(x=>x[0]===r.c)[1]}">${h}</span>`:h}).join('')||'&nbsp;').join('<br>');
+  function brancher(id){const ta=$(id);if(!ta||ta.dataset.mef)return;ta.dataset.mef='1';
+    const bar=document.createElement('div');bar.className='mef';bar.setAttribute('role','toolbar');bar.setAttribute('aria-label','Mise en forme du texte');
+    bar.innerHTML=`<button type="button" class="btn btn-line" data-mef="b" title="Mettre en gras le texte sélectionné"><b>G</b> Gras</button>`+
+      CH.map(([k,c,l])=>`<button type="button" class="btn btn-line" data-mef="${k}" title="Texte sélectionné en ${l.toLowerCase()}"><span class="mef-p" style="background:${c}"></span>${l}</button>`).join('')+
+      `<button type="button" class="btn btn-line" data-mef="x" title="Retirer gras et couleurs du texte sélectionné (ou de tout le texte)">Sans mise en forme</button>`;
+    const ap=document.createElement('div');ap.className='mef-ap';ap.setAttribute('aria-live','polite');
+    ta.before(bar);ta.after(ap);
+    const maj=()=>{const on=richMarque(ta.value);ap.hidden=!on;if(on)ap.innerHTML='<span class="mef-l">Aperçu (tel qu\'imprimé)</span>'+apercu(ta.value)};
+    bar.addEventListener('mousedown',e=>{if(e.target.closest('[data-mef]'))e.preventDefault()});
+    bar.addEventListener('click',e=>{const b=e.target.closest('[data-mef]');if(!b)return;const k=b.dataset.mef;
+      let s0=ta.selectionStart,s1=ta.selectionEnd;const v=ta.value;
+      if(k==='x'){if(s0===s1){s0=0;s1=v.length}const t=v.slice(s0,s1).replace(RE,'');ta.value=v.slice(0,s0)+t+v.slice(s1);ta.focus();ta.setSelectionRange(s0,s0+t.length)}
+      else{const a=k==='b'?'**':`[${k}]`,z=k==='b'?'**':`[/${k}]`,sel=v.slice(s0,s1);
+        if(s0===s1)toast('Astuce : sélectionnez d\'abord le texte à mettre en forme, ou tapez-le entre les repères.');
+        ta.value=v.slice(0,s0)+a+sel+z+v.slice(s1);ta.focus();ta.setSelectionRange(s0+a.length,s0+a.length+sel.length)}
+      ta.dispatchEvent(new Event('input',{bubbles:true}));maj()});
+    ta.addEventListener('input',maj);setInterval(()=>{if(ta.dataset.mefv!==ta.value){ta.dataset.mefv=ta.value;maj()}},1000);maj()}
+  ['rem','pSav'].forEach(brancher)})();
 /* ===== Rubriques retirées : pour ce rapport, et mémorisées par modèle de machine (sur cet appareil) =====
    « Retirer » sur le titre d'une rubrique la retire du rapport (ni à remplir, ni dans le PDF) ; on peut la garder retirée pour
    les prochains rapports du même modèle. Au choix d'un modèle, ses rubriques retirées s'appliquent d'office (« Remettre » possible).
@@ -3005,6 +3053,7 @@ const H=[
   "SEALCHECK peut être barré quand l'emballage ne permet pas le test.",
   "« + Ajouter une ligne » pour un point en plus ; « Garder pour les prochains rapports de cette machine » la fait revenir automatiquement.",
   "« Retirer » sur le titre d'une rubrique la retire du rapport (ni à remplir, ni dans le PDF) ; on peut la garder retirée pour les prochains rapports du même modèle. « Remettre la rubrique » la fait revenir.",
+  "Remarques / divers (et SAV / remarques des soudeuses de prêt) : sélectionner du texte puis « Gras » ou une couleur (rouge, bleu, vert, orange) ; un aperçu montre le rendu, imprimé tel quel dans le PDF. « Sans mise en forme » retire gras et couleurs.",
   "Liste des modèles : « ⚙ Gérer les modèles ajoutés et leurs rubriques… » corrige ou retire un modèle ajouté par erreur, et remet les rubriques retirées d'un modèle. Réglages gardés sur l'appareil."]},
  {id:'bac',t:['bac'],k:'int',titre:'Bac à ultrasons SI PCF',items:[
   "Rapport de maintenance préventive et qualification (ISO 15883-1). Réponses Conforme / Non conforme / N/A.",
