@@ -467,7 +467,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding-top:4px}
       <div class="grid">
         <div class="f"><label for="pTemp">T° de scellage (°C)</label><input id="pTemp" class="mono" inputmode="decimal" placeholder="180"></div>
         <div class="f"><label for="pPress">Pression de scellage (N)</label><input id="pPress" class="mono" inputmode="decimal" placeholder="100"></div>
-        <div class="f pv-defil"><label for="pVit">Vitesse de scellage (m/min)</label><input id="pVit" class="mono" inputmode="decimal" placeholder="10"></div>
+        <div class="f pv-defil"><label for="pVit">Vitesse de scellage (m/min, ±10 %)</label><input id="pVit" class="mono" inputmode="decimal" placeholder="10"></div>
         <div class="f pv-impul"><label for="pTs">ts – temps de soudure (s)</label><input id="pTs" class="mono" inputmode="decimal" placeholder="2"></div>
         <div class="f pv-impul"><label for="pTc">tc – temps de refroidissement (s)</label><input id="pTc" class="mono" inputmode="decimal" placeholder="3"></div>
       </div>
@@ -786,7 +786,7 @@ const TYPES={
    ["Contrôles d'intégrité / remplacement",'chk',['Inspection visuelle','Nettoyage interne de la machine','Courroies de transfert','Téflons fers chauffants','Téflons protection courroie','Galet synthétique']],
    ['Pièces de 2e et 3e niveau','chk',['Ressort de pression de défilement','Ressort de pression galet','Poulies / galets','Bloc inférieur','Bloc inférieur de soudure','Sonde de température','Moteur principal']],
    ['Contrôles','yn',['Vérification température','Étalonnage machine température','Qualité de soudure + SEALCHECK','Vérification de la pression','Contrôle intégrité soudure – valeur 6 à 12 mm']]],
-  champs:[["Type d'emballage",'BOP',''],['T° consigne (°C)','180','°C'],['T° mesurée 1 (°C, ±2 %)','','°C'],['T° mesurée 2 (°C)','','°C'],['T° mesurée 3 (°C)','','°C'],['Pression consigne (N, ±20 %)','100','N'],['Pression mesurée en charge (N)','','N'],['Vitesse de scellage (m/min)','10','m/min']]},
+  champs:[["Type d'emballage",'BOP',''],['T° consigne (°C)','180','°C'],['T° mesurée 1 (°C, ±2 %)','','°C'],['T° mesurée 2 (°C)','','°C'],['T° mesurée 3 (°C)','','°C'],['Pression consigne (N, ±20 %)','100','N'],['Pression mesurée en charge (N)','','N'],['Vitesse de scellage (m/min, ±10 %)','10','m/min']]},
  impul:{nom:'Thermosoudeuse impulsion',ex:'ex. HM660ASV',titre:'THERMOSOUDEUSE IMPULSION',
   sections:[
    ['Contrôle qualité / interventions','chk',['Inspection visuelle','Mise en route, contrôle autotest','Contrôle du clavier','Nettoyage interne de la soudeuse','Téflons mâchoire supérieure','Téflons mâchoire inférieure','Ruban de chauffe supérieur','Ruban de chauffe inférieur','Contrôle et calibration T° ambiante','Contrôle pression de scellage','Contrôle du système de coupe']],
