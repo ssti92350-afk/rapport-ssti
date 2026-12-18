@@ -358,7 +358,8 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding-top:4px}
       <div class="f"><label for="ri" id="riLbl">N° de rapport (RI)</label><input id="ri" class="mono" placeholder="2026-S323">
         <div class="ri-ask"><button type="button" class="btn btn-line" id="riAsk">Demander le n° à la GMAO</button><span class="cli-src" id="riMsg" role="status"></span></div>
         <label class="prov"><input type="checkbox" id="riProv"> Numéro pas encore attribué : rapport provisoire</label></div>
-      <div class="f"><label for="date" id="dateLbl">Date d'intervention</label><input id="date" type="date"></div>
+      <div class="f"><label for="date" id="dateLbl">Date d'intervention</label><input id="date" type="date">
+        <label class="prov int-only"><input type="checkbox" id="surSite"> Intervention sur site client (déplacement facturé)</label></div>
     </div>
   </div></section>
 
@@ -1180,7 +1181,7 @@ function buildPdf(){
     doc.text('RAPPORT PROVISOIRE – le rapport définitif, avec son numéro, sera transmis ultérieurement.',W/2,y+5.2,{align:'center'});y+=12}
 
   if(!PRET){
-  {const G=$('garantie').checked;open(nn(),'Type de rapport');fields([['Type de machine',t.nom],['N° de rapport (RI)',riVal()+(G?' – sous garantie':'')],["Date d'intervention",fmtD(v('date'))],...(G?[["Rapport d'origine (garantie)",v('garRi')]]:[])],G?4:3);close()}
+  {const G=$('garantie').checked;open(nn(),'Type de rapport');fields([['Type de machine',t.nom],['N° de rapport (RI)',riVal()+(G?' – sous garantie':'')],["Date d'intervention",fmtD(v('date'))],["Lieu d'intervention",$('surSite').checked?'Sur site client':'En atelier'],...(G?[["Rapport d'origine (garantie)",v('garRi')]]:[])],G?5:4);close()}
   open(nn(),'Client');fields([['Client',v('client')],['Contact',v('contact')],['Adresse',v('adresse')],['Code postal / Ville',v('cpville')]],4);close();
   open(nn(),'Information machine');fields([['Fabricant',v('fab')],['Modèle',v('modele')],['N° de série',v('sn')],...(type==='bac'?[["N° d'inventaire",v('inv')]]:[]),['Version software',v('soft')],['Date de fabrication',v('dfab')],['Compteur',v('compteur')]],type==='bac'?4:3);close();
   open(nn(),'Équipement de mesure utilisé');const used=EQ.filter(e=>sel.has(e.id));
@@ -1307,6 +1308,7 @@ function valReport(){const t=TYPES[type],S=MES[type],miss=[],warn=[];
   if(!isProv()&&!$('ri').value.trim())miss.push('N° de rapport (ou cochez « rapport provisoire »)');
   [['client','Client'],['modele','Modèle'],['sn','N° de série'],['date',"Date d'intervention"]].forEach(([id,l])=>{if(!$(id).value.trim())miss.push(l)});
   if(!choices.conforme)miss.push('Conformité de l\'appareil');
+  if(!$('surSite').checked)warn.push('Intervention en atelier : la case « Intervention sur site client » n\'est pas cochée (pas de déplacement sur la facture). Cochez-la si vous étiez chez le client.');
   const nr=[];t.sections.forEach(([nom,set,items],si)=>{if(rubMasq(nom))return;items.forEach(i=>{if(!choices[type+'|'+i])nr.push(i);if(vRange(i)){const mv=choices['v|'+type+'|'+i],r=vRange(i);if(!mv)warn.push(`Valeur non saisie : ${i}`);else if(vOut(i,mv))warn.push(`Valeur hors tolérance (${r.att||(r.min+' à '+r.max+' '+r.u)}) : ${mv} ${r.u} – ${i}`)}});
     othList(si).forEach(o=>{const v=choices[othKey(si,o.id)];if(!o.name.trim()&&(v||(o.txt||'').trim()))warn.push('Une ligne ajoutée n\'a pas d\'intitulé');else if(o.name.trim()&&!v)nr.push(o.name.trim())})});
   if(nr.length)warn.push(`${nr.length} point(s) de contrôle non renseigné(s) : ${nr.slice(0,6).join(', ')}${nr.length>6?'…':''}`);
@@ -1908,7 +1910,7 @@ function status(s){
     const t=(e.type||'').toLowerCase();if(['checkbox','radio','file','hidden','button'].includes(t))return;
     if(e.disabled&&e.id!=='ri')return;
     tot++;if((e.value||'').trim()||(e.id==='ri'&&$('riProv')&&$('riProv').checked))done++});
-  const cbs=[...s.querySelectorAll('input[type=checkbox]')].filter(c=>vis(c)&&!c.closest('.allok,.oth,.prov')&&!['riProv','pCompteurNA'].includes(c.id));
+  const cbs=[...s.querySelectorAll('input[type=checkbox]')].filter(c=>vis(c)&&!c.closest('.allok,.oth,.prov')&&!['riProv','pCompteurNA','surSite'].includes(c.id));
   if(cbs.length){tot++;if(cbs.some(c=>c.checked))done++}
   if(!tot)return 'opt';return done>=tot?'ok':done?'part':'vide'}
 const ST={ok:'Complète',part:'À compléter',vide:'Vide',opt:'Facultative'};
@@ -3054,6 +3056,7 @@ const H=[
   "« + Ajouter une ligne » pour un point en plus ; « Garder pour les prochains rapports de cette machine » la fait revenir automatiquement.",
   "« Retirer » sur le titre d'une rubrique la retire du rapport (ni à remplir, ni dans le PDF) ; on peut la garder retirée pour les prochains rapports du même modèle. « Remettre la rubrique » la fait revenir.",
   "Remarques / divers (et SAV / remarques des soudeuses de prêt) : sélectionner du texte puis « Gras » ou une couleur (rouge, bleu, vert, orange) ; un aperçu montre le rendu, imprimé tel quel dans le PDF. « Sans mise en forme » retire gras et couleurs.",
+  "« Intervention sur site client » (sous la date) : à cocher quand l'intervention a lieu chez le client. La GMAO s'en sert pour la facture : déplacement et forfait sur site ; non cochée = en atelier, sans déplacement. Le PDF indique le lieu d'intervention.",
   "Liste des modèles : « ⚙ Gérer les modèles ajoutés et leurs rubriques… » corrige ou retire un modèle ajouté par erreur, et remet les rubriques retirées d'un modèle. Réglages gardés sur l'appareil."]},
  {id:'bac',t:['bac'],k:'int',titre:'Bac à ultrasons SI PCF',items:[
   "Rapport de maintenance préventive et qualification (ISO 15883-1). Réponses Conforme / Non conforme / N/A.",
