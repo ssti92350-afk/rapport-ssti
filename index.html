@@ -3388,12 +3388,15 @@ function locaux(){const L=[],SY=(window.__gmaoSync&&__gmaoSync.state().SY)||{},D
   return L}
 
 /* Rapports en cours sur les autres appareils, et rapports de la GMAO */
-async function chargerNuage(){if(!window.gmaoGet)return;const rows=await gmaoGet('brouillons_rapport?select=cle,appareil,appareil_nom,client,numero,machine,type_rapport,maj&order=maj.desc&limit=50').catch(()=>null);
+/* 18/12 : interrogation de la GMAO depuis la recherche coupée par précaution (pannes de la base du 18/12) ; la recherche sur l'appareil reste. Remettre true pour la réactiver. */
+const RECHERCHE_GMAO=false;
+async function chargerNuage(){if(!RECHERCHE_GMAO||!window.gmaoGet)return;const rows=await gmaoGet('brouillons_rapport?select=cle,appareil,appareil_nom,client,numero,machine,type_rapport,maj&order=maj.desc&limit=50').catch(()=>null);
   if(!Array.isArray(rows))return;const dev=window.__gmaoApi&&__gmaoApi.dev,B=window.__brouillons,locaux=new Set([B?B.courant():'',...(B?B.liste().map(x=>x.id):[])]);
   nuage=rows.filter(x=>!(x.appareil===dev&&locaux.has(x.cle))).map(x=>({k:'nuage',id:x.cle,g:'fin',ri:x.numero,client:x.client,machine:x.machine,type:x.type_rapport,date:'',
     p:[pill('warn','En cours'+(x.appareil===dev?' (cet appareil)':' sur '+(x.appareil_nom||'un autre appareil'))),`<span class="meta">modifié le ${esc(new Date(x.maj).toLocaleDateString('fr-FR'))}</span>`],
     h:hay([x.numero,x.client,x.machine]),t:Date.parse(x.maj)||0}));peindre()}
 async function chercherGmao(T,my){gRows=null;gEtat='';
+  if(!RECHERCHE_GMAO){peindre();return}
   const tt=T.filter(t=>t.length>=2).sort((a,b)=>b.length-a.length).slice(0,3);if(!tt.length){peindre();return}
   if(!navigator.onLine){gEtat='Pas d\'internet : recherche sur cet appareil seulement.';peindre();return}
   if(!window.gmaoGet||!(window.__gmaoApi&&__gmaoApi.connected())){gEtat='GMAO non connectée : recherche sur cet appareil seulement (connexion dans « Envoi à la GMAO »).';peindre();return}
