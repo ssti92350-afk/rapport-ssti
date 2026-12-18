@@ -786,7 +786,8 @@ const TYPES={
    ["Contrôles d'intégrité / remplacement",'chk',['Inspection visuelle','Nettoyage interne de la machine','Courroies de transfert','Téflons fers chauffants','Téflons protection courroie','Galet synthétique']],
    ['Pièces de 2e et 3e niveau','chk',['Ressort de pression de défilement','Ressort de pression galet','Poulies / galets','Bloc inférieur','Bloc inférieur de soudure','Sonde de température','Moteur principal']],
    ['Contrôles','yn',['Vérification température','Étalonnage machine température','Qualité de soudure + SEALCHECK','Vérification de la pression','Contrôle intégrité soudure – valeur 6 à 12 mm']]],
-  champs:[["Type d'emballage",'BOP',''],['T° consigne (°C)','180','°C'],['T° mesurée 1 (°C, ±2 %)','','°C'],['T° mesurée 2 (°C)','','°C'],['T° mesurée 3 (°C)','','°C'],['Pression consigne (N, ±20 %)','100','N'],['Pression mesurée en charge (N)','','N'],['Vitesse de scellage mesurée (m/min) – attendu 10 m/min ±10 %','','m/min']]},
+  /* Champ de relevé avec 'cache' en 6e position : gardé pour les anciens rapports (même place dans le tableau), plus affiché ni imprimé. */
+  champs:[["Type d'emballage",'BOP',''],['T° consigne (°C)','180','°C'],['T° mesurée 1 (°C, ±2 %)','','°C'],['T° mesurée 2 (°C)','','°C'],['T° mesurée 3 (°C)','','°C'],['Pression consigne (N)','','N',false,'','cache'],['Pression mesurée en charge (N) – attendu 100 N ±20 %','','N'],['Vitesse de scellage mesurée (m/min) – attendu 10 m/min ±10 %','','m/min']]},
  impul:{nom:'Thermosoudeuse impulsion',ex:'ex. HM660ASV',titre:'THERMOSOUDEUSE IMPULSION',
   sections:[
    ['Contrôle qualité / interventions','chk',['Inspection visuelle','Mise en route, contrôle autotest','Contrôle du clavier','Nettoyage interne de la soudeuse','Téflons mâchoire supérieure','Téflons mâchoire inférieure','Ruban de chauffe supérieur','Ruban de chauffe inférieur','Contrôle et calibration T° ambiante','Contrôle pression de scellage','Contrôle du système de coupe']],
@@ -985,9 +986,9 @@ const TC_IMP='tc – temps de refroidissement (s)',TC_IMP_T='tc – température
 const tcTemp=b=>type==='impul'&&choices['impul|tcm|'+b]==='temp';
 const tcLabel=(c,b)=>c[0]===TC_IMP&&tcTemp(b)?[TC_IMP_T,'°C']:[c[0],c[2]];
 function mesHTML(){const t=TYPES[type],S=MES[type],inp=(id,l,val,i,attr)=>`<div class="f"><label for="${id}">${esc(l)}</label><input id="${id}" class="mono" value="${esc(val??'')}" ${attr} inputmode="${i&&(t.champs[i][2]||t.champs[i][4]==='num')?'decimal':'text'}" ${i?'':`placeholder="${esc(t.blocPh||'BOP, ULTRA…')}"`}></div>`;const BL=t.bloc||'Emballage';
-  const com=t.champs.map((c,i)=>c[3]?inp(`mc_${type}_${i}`,c[0],S.com[i],i,`data-com="${i}"`):'').join('');
+  const com=t.champs.map((c,i)=>c[3]&&c[5]!=='cache'?inp(`mc_${type}_${i}`,c[0],S.com[i],i,`data-com="${i}"`):'').join('');
   return (com?`<div class="grid">${com}</div>`:'')+S.emb.map((vals,b)=>`<div class="emb"><div class="emb-h"><b>${BL} ${b+1}${t.blocNum&&(vals[0]||vals[t.blocNum])?' – '+esc([vals[0],vals[t.blocNum]?'n° '+vals[t.blocNum]:''].filter(Boolean).join(' ')):''}</b>${S.emb.length>1?`<button type="button" class="link" data-rmemb="${b}">Retirer</button>`:''}</div><div class="grid">`+
-    t.champs.map((c,i)=>c[3]?'':(type==='impul'&&c[0]===TC_IMP)?inp(`m_${type}_${b}_${i}`,tcLabel(c,b)[0],vals[i],i,`data-emb="${b}" data-i="${i}"`).replace(/<\/div>$/,`<div class="tcm" role="group" aria-label="Refroidissement en temps ou en température" style="display:flex;gap:6px;margin-top:6px"><button type="button" class="chip" data-tcm="${b}" data-v="temps" aria-pressed="${!tcTemp(b)}">Temps (s)</button><button type="button" class="chip" data-tcm="${b}" data-v="temp" aria-pressed="${tcTemp(b)}">Température (°C)</button></div></div>`):inp(`m_${type}_${b}_${i}`,c[0],vals[i],i,`data-emb="${b}" data-i="${i}"`)).join('')+'</div></div>').join('')+
+    t.champs.map((c,i)=>c[3]||c[5]==='cache'?'':(type==='impul'&&c[0]===TC_IMP)?inp(`m_${type}_${b}_${i}`,tcLabel(c,b)[0],vals[i],i,`data-emb="${b}" data-i="${i}"`).replace(/<\/div>$/,`<div class="tcm" role="group" aria-label="Refroidissement en temps ou en température" style="display:flex;gap:6px;margin-top:6px"><button type="button" class="chip" data-tcm="${b}" data-v="temps" aria-pressed="${!tcTemp(b)}">Temps (s)</button><button type="button" class="chip" data-tcm="${b}" data-v="temp" aria-pressed="${tcTemp(b)}">Température (°C)</button></div></div>`):inp(`m_${type}_${b}_${i}`,c[0],vals[i],i,`data-emb="${b}" data-i="${i}"`)).join('')+'</div></div>').join('')+
     `<div><button type="button" class="btn btn-line" id="addEmb">Ajouter ${BL==='Cycle'?'un cycle':'un emballage'}</button></div>`}
 $('dyn').addEventListener('input',ev=>{const d=ev.target.dataset;if(d.emb!=null)MES[type].emb[+d.emb][+d.i]=ev.target.value;else if(d.com!=null)MES[type].com[+d.com]=ev.target.value});
 $('dyn').addEventListener('click',ev=>{
@@ -1214,8 +1215,8 @@ function buildPdf(){
   const S=MES[type],lab=l=>l.replace(/ \(([^)]*)\)/,(m,g)=>{const tol=g.split(',').map(s=>s.trim()).filter(s=>s.includes('±'));return tol.length?` (${tol.join(', ')})`:''});
   const withU=(val,u)=>{if(choices.mesNA)return 'N/A';val=(val||'').trim();return val?(u&&!val.toLowerCase().endsWith(u.toLowerCase())?`${val} ${u}`:val):''};
   open(nn(),'Relevés de mesures'+(choices.mesNA?' – non applicable':S.emb.length>1?` – ${S.emb.length} ${(t.bloc||'emballage').toLowerCase()}s`:''));
-  const com=t.champs.map((c,i)=>c[3]?[lab(c[0]),withU(S.com[i],c[2])]:null).filter(Boolean);if(com.length)fields(com,4);
-  S.emb.forEach((vals,b)=>{const ps=t.champs.map((c,i)=>(c[3]||i===0||i===t.blocNum||(c[0]===LOT_EMB&&!String(vals[i]||'').trim()))?null:(([l,u])=>[lab(l),withU(vals[i],u)])(tcLabel(c,b))).filter(Boolean);
+  const com=t.champs.map((c,i)=>c[3]&&c[5]!=='cache'?[lab(c[0]),withU(S.com[i],c[2])]:null).filter(Boolean);if(com.length)fields(com,4);
+  S.emb.forEach((vals,b)=>{const ps=t.champs.map((c,i)=>(c[3]||c[5]==='cache'||i===0||i===t.blocNum||(c[0]===LOT_EMB&&!String(vals[i]||'').trim()))?null:(([l,u])=>[lab(l),withU(vals[i],u)])(tcLabel(c,b))).filter(Boolean);
     pageCheck(Math.ceil(ps.length/4)*15+12);const y0=y;
     doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(...NAVY);doc.text(`${t.bloc||'Emballage'} ${b+1}`+((vals[0]||(t.blocNum&&vals[t.blocNum]))?' – '+[vals[0],t.blocNum&&vals[t.blocNum]?'n° '+vals[t.blocNum]:''].filter(Boolean).join(' '):''),IX+3,y+5.2);y+=8;
     fields(ps,4,IX+3,IW-6);y+=0.5;doc.setDrawColor(...LINE);doc.roundedRect(IX,y0,IW,y-y0,1.6,1.6,'S');y+=3});
@@ -1390,7 +1391,7 @@ $('ocrIn').addEventListener('change',ev=>{const max=+ev.target.dataset.max||5;OC
   $('ocrGo').disabled=$('ocrQAdd').disabled=!OCR_FILES.length;$('ocrMsg').textContent=OCR_FILES.length?`${OCR_FILES.length} page(s) prête(s).`:''});
 function ocrPrompt(tt){tt=tt||type;const T=Object.entries(TYPES).filter(([k])=>k!=='bac'&&(k!=='autre'||tt==='autre')).map(([k,t])=>({code:k,nom:t.nom,
     points_de_controle:t.sections.map(([n,set,items])=>({section:n,valeurs_possibles:SETS[set].map(s=>s[0]),items})),
-    releves_par_emballage:t.champs.filter(c=>!c[3]).map(c=>c[0]),releves_communs:t.champs.filter(c=>c[3]).map(c=>c[0])}));
+    releves_par_emballage:t.champs.filter(c=>!c[3]&&c[5]!=='cache').map(c=>c[0]),releves_communs:t.champs.filter(c=>c[3]).map(c=>c[0])}));
   return `Tu lis les notes manuscrites d'un technicien de maintenance (photos jointes) prises pendant l'intervention sur une thermosoudeuse médicale (fabricant souvent HAWO), et tu remplis un rapport d'intervention.
 Règles :
 - Ne recopie que ce qui est écrit dans les notes. N'invente rien. Si une information est absente, mets null (ou omets la clé).
