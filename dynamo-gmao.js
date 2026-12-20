@@ -159,15 +159,17 @@ async function pageImage(html){
     const b=await new Promise(ok=>c.toBlob(ok,'image/jpeg',0.85));return {bytes:new Uint8Array(await b.arrayBuffer()),w,h};
   }finally{box.remove()}
 }
-async function pdfDuTest(){
+/* Un PDF par échantillon (rapport réglementaire puis rapport visuel), rangé par la GMAO dans
+   Tests dynamométriques / Établissement (Ville) / Modèle SN / Année (« _En attente de signature » tant que le test n'est pas signé). */
+async function pdfDesPages(pages,titre){
   const {PDFDocument}=await chargerPdfLib();const pdf=await PDFDocument.create();
-  pdf.setTitle(`${(D.gmao&&D.gmao.numero)||'Test dynamométrique'} ${D.client||''}`.trim());pdf.setProducer('SSTI tests dynamométriques');
-  const pages=[...D.groups.map(g=>reportHTML(g)),...D.groups.map(g=>visualHTML(g))];
+  pdf.setTitle(titre);pdf.setProducer('SSTI tests dynamométriques');
   for(const html of pages){const im=await pageImage(html);const jpg=await pdf.embedJpg(im.bytes);
     const A4W=595.28,A4H=841.89,m=14,sc=Math.min((A4W-2*m)/im.w,(A4H-2*m)/im.h);const pw=im.w*sc,ph=im.h*sc;
     const pg=pdf.addPage([A4W,A4H]);pg.drawImage(jpg,{x:(A4W-pw)/2,y:A4H-m-ph,width:pw,height:ph})}
   return pdf.save();
 }
+const pdfEchantillon=g=>pdfDesPages([reportHTML(g),visualHTML(g)],`${(D.gmao&&D.gmao.numero)||'Test dynamométrique'} ${D.client||''} ${g.appareil||''} SN${g.serie||''} ${g.echantillon||''}`.replace(/\s+/g,' ').trim());
 const enBase64=bytes=>new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=()=>ko(r.error);r.readAsDataURL(new Blob([bytes],{type:'application/pdf'}))});
 async function envoyerDrive(item){const t=await token();if(!t)throw new Error('Connexion GMAO requise pour ranger le PDF dans le Drive.');
   const r=await fetch(GMAO_APP+'/api/public/test-dynamo-drive',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify(item)});
@@ -176,11 +178,14 @@ let driveBusy=false;
 async function viderFileDrive(){if(driveBusy||!navigator.onLine||(!SESS&&!IN_FRAME))return;const q=fileDrive();const ids=Object.keys(q);if(!ids.length)return;driveBusy=true;
   try{for(const id of ids){try{await envoyerDrive(q[id]);const n=fileDrive();delete n[id];LS(FILE_DRIVE,n)}catch(e){lastErr='Drive : '+e.message}}}finally{driveBusy=false;renderSide()}}
 async function rangerDansDrive(){
-  if(!D.gmao||!D.gmao.id||D.status!=='valide')return;
-  try{const pdf=await pdfDuTest();const q=fileDrive();q[D.gmao.id]={id:D.gmao.id,updatedAt:D.gmao.maj,pdfBase64:await enBase64(pdf)};LS(FILE_DRIVE,q);
+  if(!D.gmao||!D.gmao.id||!['valide','attente'].includes(D.status))return;
+  try{const echantillons=[];for(const g of D.groups){const pdf=await pdfEchantillon(g);echantillons.push({gid:g.id,pdfBase64:await enBase64(pdf)})}
+    const q=fileDrive();q[D.gmao.id]={id:D.gmao.id,updatedAt:D.gmao.maj,echantillons};LS(FILE_DRIVE,q);
     await viderFileDrive();return !fileDrive()[D.gmao.id];
   }catch(e){lastErr='PDF pour le Drive : '+e.message;renderSide();return false}
 }
+// Ancien format (un seul PDF par test) : plus accepté par la GMAO, retiré de la file.
+{const q=fileDrive();let ch=false;for(const k in q)if(!Array.isArray(q[k]&&q[k].echantillons)){delete q[k];ch=true}if(ch)LS(FILE_DRIVE,q)}
 addEventListener('online',()=>viderFileDrive());
 
 /* ---------- Branchements dans l'application ---------- */
@@ -241,7 +246,7 @@ putPending=async function(){
   S.userName=who;saveSettings();const avant={status:D.status,preparedBy:D.preparedBy};
   D.status='attente';D.preparedBy=who;D.history.push({act:'mis en attente de signature (GMAO)',by:who,at:new Date().toLocaleString('fr-FR')});saveLocal();
   const ok=await enregistrer();
-  if(ok===true){alert(`Test ${D.gmao.numero} en attente de signature dans la GMAO. Une personne habilitée peut l'ouvrir depuis n'importe quel poste (« Tests en attente de signature », ou menu « Tests dynamométriques » de la GMAO).`);render();return}
+  if(ok===true){rangerDansDrive();alert(`Test ${D.gmao.numero} en attente de signature dans la GMAO (PDF déposé dans le Drive, « _En attente de signature »). Une personne habilitée peut l'ouvrir depuis n'importe quel poste (« Tests en attente de signature », ou menu « Tests dynamométriques » de la GMAO).`);render();return}
   if(confirm('Enregistrement dans la GMAO impossible : '+ok.message+'\n\nDéposer plutôt le dossier sur le Drive partagé ?')){D.status=avant.status;D.preparedBy=avant.preparedBy;D.history.pop();saveLocal();versDrive=true;try{return await putPendingOrig()}finally{versDrive=false}}
   render();
 };
@@ -256,7 +261,7 @@ openSign=function(){
     if(D.status!=='valide'||avant==='valide'||(!SESS&&!IN_FRAME))return;
     if(GM.ready&&!GM.migration)return;
     const ok=await enregistrer();
-    if(ok===true){const drv=await rangerDansDrive();alert(`Test ${D.gmao.numero} validé et signé dans la GMAO.`+(drv?' Le PDF est rangé dans le Drive (« Tests dynamométriques »).':' Le PDF sera rangé dans le Drive dès que possible (encadré GMAO).'));return}
+    if(ok===true){const drv=await rangerDansDrive();alert(`Test ${D.gmao.numero} validé et signé dans la GMAO.`+(drv?' Les PDF (un par échantillon) sont rangés dans le Drive : Tests dynamométriques / établissement / machine / année.':' Le PDF sera rangé dans le Drive dès que possible (encadré GMAO).'));return}
     alert('La GMAO a refusé la validation : '+ok.message+'\nLe test revient à son état précédent.');
     D.status=avant;D.sign=null;D.history.push({act:'validation refusée par la GMAO',by:S.userName,at:new Date().toLocaleString('fr-FR')});saveLocal();render()};
 };
@@ -296,7 +301,7 @@ renderSide=function(){renderSideOrig();
   const wl=el.querySelector('#wfList');if(wl&&co)wl.textContent='Tests en attente de signature…';
   const sv=box.querySelector('#gmSave');if(sv)sv.onclick=async()=>{const ok=await enregistrer();if(ok!==true)alert('Enregistrement dans la GMAO impossible : '+ok.message)};
   const dr=box.querySelector('#gmDrv');if(dr)dr.onclick=()=>{lastErr='';viderFileDrive()};
-  const dre=box.querySelector('#gmDrvRe');if(dre)dre.onclick=async()=>{dre.disabled=true;dre.textContent='Préparation du PDF…';const ok=await rangerDansDrive();alert(ok?'PDF rangé dans le Drive (« Tests dynamométriques »).':'PDF pas encore rangé : '+(lastErr||'réessayez plus tard'));renderSide()};
+  const dre=box.querySelector('#gmDrvRe');if(dre)dre.onclick=async()=>{dre.disabled=true;dre.textContent='Préparation du PDF…';const ok=await rangerDansDrive();alert(ok?'PDF rangés dans le Drive (Tests dynamométriques / établissement / machine / année).':'PDF pas encore rangé : '+(lastErr||'réessayez plus tard'));renderSide()};
   const lo=box.querySelector('#gmOut');if(lo)lo.onclick=()=>{if(confirm('Se déconnecter de la GMAO sur ce poste ?'))logout()};
   const li=box.querySelector('#gmIn');if(li)li.onclick=async()=>{li.disabled=true;try{await login(box.querySelector('#gmMail').value,box.querySelector('#gmPw').value);lastErr='';await chargerGmao()}catch(e){lastErr=e.message;renderSide()}};
 };
