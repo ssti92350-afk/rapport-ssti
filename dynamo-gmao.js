@@ -412,4 +412,6 @@ render();
   const id=new URLSearchParams(location.search).get('test');
   if(id&&/^[0-9a-f-]{36}$/i.test(id)&&(!D.gmao||D.gmao.id!==id)){try{await ouvrirTest(id)}catch(e){alert(e.message)}}
 })();
+// Accès pour les autres modules (brouillons).
+window.DYN_GMAO={enregistrer,ouvrirTest,api,connecte:()=>!!(SESS||IN_FRAME)};
 })();
