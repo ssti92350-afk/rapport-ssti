@@ -3678,6 +3678,118 @@ async function agir(b){const k=b.dataset.fxk,id=b.dataset.fxid;
 window.__rechercheRapports={ouvrir:ouvrirPanneau,consulter};
 })();
 </script>
+<style>
+/* ===== Rubriques repliables (flèche ▾ dans le titre de chaque partie) ===== */
+main .sheet section>h2{cursor:pointer;user-select:none}
+.fold-b{margin-left:auto;flex:none;background:none;border:0;color:inherit;font:inherit;font-size:15px;line-height:1;cursor:pointer;padding:2px 6px;border-radius:4px;transition:transform .15s;align-self:center}
+.fold-b:hover{background:color-mix(in srgb,var(--accent) 12%,transparent)}
+section>h2 .rub-btn~.fold-b,section>h2 .allok~.fold-b{margin-left:6px}
+section.folded>.fold-b,section.folded>h2 .fold-b{transform:rotate(-90deg)}
+section.folded>*:not(h2){max-height:0!important;padding-block:0!important;margin-block:0!important;border:0!important;overflow:hidden!important;display:block!important}
+.prog{display:flex;gap:6px;align-items:stretch}.prog>#progBtn{flex:1;width:auto}
+.prog>#foldAll{flex:none;width:auto;background:rgba(255,255,255,.12);border:0;border-radius:8px;color:inherit;font:inherit;font-size:12.5px;padding:6px 10px;cursor:pointer;white-space:nowrap}
+@media (max-width:520px){#foldAll .fa-t{display:none}}
+</style>
+<script>
+/* Chaque partie du rapport se replie / se déplie avec la flèche ▾ (ou un appui sur son titre).
+   Le contenu replié reste dans le rapport (progression, validation et PDF inchangés). */
+(()=>{
+const KEY='ssti_replis';
+let R={};try{R=JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(R))}catch(e){}};
+const all=()=>[...document.querySelectorAll('main .sheet section')].filter(s=>s.querySelector(':scope>h2'));
+function cle(s){if(s.id)return '#'+s.id;const h=s.querySelector(':scope>h2').cloneNode(true);
+  h.querySelectorAll('.n,.allok,button,label').forEach(x=>x.remove());return h.textContent.replace(/\s+/g,' ').trim()}
+function setFold(s,on,mem){s.classList.toggle('folded',on);
+  [...s.children].forEach(c=>{if(c.tagName!=='H2'){if(on)c.setAttribute('inert','');else c.removeAttribute('inert')}});
+  const b=s.querySelector(':scope>h2>.fold-b');if(b){b.setAttribute('aria-expanded',String(!on));b.title=on?'Déplier cette partie':'Replier cette partie'}
+  if(mem!==false){const k=cle(s);if(on)R[k]=1;else delete R[k];save()}
+  majTout()}
+function decore(){all().forEach(s=>{const h=s.querySelector(':scope>h2');
+  if(!h.querySelector(':scope>.fold-b')){const b=document.createElement('button');b.type='button';b.className='fold-b';b.textContent='▾';b.setAttribute('aria-label','Replier ou déplier cette partie');h.appendChild(b)}
+  const want=!!R[cle(s)];if(want!==s.classList.contains('folded'))setFold(s,want,false)});majTout()}
+function majTout(){const b=document.getElementById('foldAll');if(!b)return;const L=all().filter(s=>s.getClientRects().length);
+  const tout=L.length&&L.every(s=>s.classList.contains('folded'));b.dataset.mode=tout?'open':'close';
+  b.innerHTML=tout?'▸▾<span class="fa-t"> Tout déplier</span>':'▾▸<span class="fa-t"> Tout replier</span>';
+  b.title=tout?'Déplier toutes les parties':'Replier toutes les parties'}
+document.addEventListener('click',ev=>{const h=ev.target.closest('main .sheet section>h2');if(!h)return;
+  if(ev.target.closest('button:not(.fold-b),a,input,select,textarea,label'))return;
+  ev.preventDefault();const s=h.parentElement;setFold(s,!s.classList.contains('folded'))});
+/* Toute navigation vers un champ (« Aller à », validation, recherche…) déplie sa partie */
+const siv=Element.prototype.scrollIntoView;
+Element.prototype.scrollIntoView=function(...a){let s=this.closest&&this.closest('section.folded');
+  while(s){setFold(s,false);s=s.parentElement&&s.parentElement.closest('section.folded')}
+  if(this.matches&&this.matches('section.folded'))setFold(this,false);return siv.apply(this,a)};
+document.addEventListener('focusin',ev=>{const s=ev.target.closest&&ev.target.closest('section.folded');if(s&&!ev.target.closest('h2'))setFold(s,false)});
+/* Bouton « Tout replier / Tout déplier » à côté de la progression */
+const prog=document.querySelector('.prog');
+if(prog){const b=document.createElement('button');b.type='button';b.id='foldAll';prog.insertBefore(b,prog.querySelector('#navPanel'));
+  b.addEventListener('click',()=>{const fermer=b.dataset.mode!=='open';all().filter(s=>s.getClientRects().length).forEach(s=>setFold(s,fermer));
+    if(!fermer)window.scrollTo({top:0})})}
+let t;new MutationObserver(()=>{clearTimeout(t);t=setTimeout(decore,120)}).observe(document.querySelector('main'),{childList:true,subtree:true});
+decore();
+})();
+</script>
+<style>
+/* ===== Zone d'accueil repliable : tout ce qui précède « 01 Type de rapport » ===== */
+.pre-tg{max-width:860px;margin:0 auto 4px;display:flex;align-items:center;gap:10px;width:100%;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:9px 14px;font:inherit;font-size:13.5px;color:var(--fg);cursor:pointer;text-align:left}
+.pre-tg .pt-ch{transition:transform .15s;color:var(--accent);font-size:15px}
+.pre-tg[aria-expanded="false"] .pt-ch{transform:rotate(-90deg)}
+.pre-tg .pt-l{flex:1;min-width:0;font-weight:600;color:var(--accent)}
+.pre-tg .pt-s{opacity:.7;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.pre-tg .pt-a{flex:none;font-weight:600;font-size:12.5px;color:var(--accent);white-space:nowrap}
+@media (max-width:520px){.pre-tg .pt-s{display:none}}
+main.pre-off #prevBar,main.pre-off .sheet>.head,main.pre-off #histSec,main.pre-off #suiviNotice,main.pre-off #ocrSec{display:none!important}
+</style>
+<script>
+/* Brouillons, en-tête, rapports enregistrés et notes manuscrites se masquent d'un appui,
+   pour ne garder à l'écran que le rapport à remplir. Choix mémorisé sur l'appareil. */
+(()=>{
+const KEY='ssti_accueil_replie',main=document.querySelector('main');if(!main)return;
+const tg=document.createElement('button');tg.type='button';tg.className='pre-tg';tg.id='preTg';tg.setAttribute('aria-controls','prevBar histSec ocrSec');
+tg.innerHTML='<span class="pt-ch" aria-hidden="true">▾</span><span class="pt-l">Brouillons, rapports enregistrés, notes manuscrites</span><span class="pt-s" id="preSum"></span><span class="pt-a" id="preAct"></span>';
+main.prepend(tg);
+let off;try{off=localStorage.getItem(KEY)==='1'}catch(e){off=false}
+function nbBr(){const b=document.getElementById('prevBar');if(!b||b.hidden)return 0;return b.querySelectorAll('[data-bgo]').length}
+function maj(){main.classList.toggle('pre-off',off);tg.setAttribute('aria-expanded',String(!off));
+  document.getElementById('preAct').textContent=off?'Afficher':'Masquer';
+  const n=nbBr();document.getElementById('preSum').textContent=n?`💾 ${n} brouillon${n>1?'s':''}`:''}
+tg.addEventListener('click',()=>{off=!off;try{localStorage.setItem(KEY,off?'1':'0')}catch(e){}maj()});
+/* Une navigation vers une de ces parties (validation, recherche…) les réaffiche */
+const siv=Element.prototype.scrollIntoView;
+Element.prototype.scrollIntoView=function(...a){if(off&&this.closest&&this.closest('#prevBar,.sheet>.head,#histSec,#suiviNotice,#ocrSec')){off=false;maj()}return siv.apply(this,a)};
+const pb=document.getElementById('prevBar');if(pb)new MutationObserver(maj).observe(pb,{childList:true,subtree:false,attributes:true,attributeFilter:['hidden']});
+maj();
+})();
+</script>
+<style>
+/* ===== Mobile : barre du haut compacte, boutons repliés pendant la saisie ===== */
+@media (max-width:520px){
+  .bar{padding-block:8px}
+  .bar-act{flex-wrap:wrap;gap:5px}
+  .bar-in #btnReset{flex:1 1 0;min-width:0;padding-inline:6px;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bar-act .btn-ar,.bar-in #btnBrouillon,.bar-in #btnApercu,.bar-in #btnHelp{flex:none;padding:8px 7px;min-width:0}
+  .bar-in #btnPdf{padding-block:8px}
+}
+@media (max-width:760px){
+  .bar.mini .bar-act,.bar.mini #draftSt{display:none!important}
+  .bar.mini{padding-block:6px}.bar.mini .prog{margin-top:4px}
+}
+</style>
+<script>
+/* Sur mobile : en descendant dans le rapport, la barre ne garde que le titre, la progression,
+   la recherche et la déconnexion ; elle réaffiche tous les boutons dès qu'on remonte. */
+(()=>{const bar=document.querySelector('.bar');if(!bar)return;const mq=matchMedia('(max-width:760px)');
+let y0=scrollY,tk=false,lock=0;
+/* Le changement de hauteur de la barre décale la page : on ignore ce décalage avant de réagir à nouveau */
+const bascule=on=>{if(bar.classList.contains('mini')===on)return;bar.classList.toggle('mini',on);lock=Date.now()+400;setTimeout(()=>{y0=scrollY},420)};
+addEventListener('scroll',()=>{if(tk)return;tk=true;requestAnimationFrame(()=>{tk=false;const y=scrollY,d=y-y0;
+  if(!mq.matches||y<140){bascule(false);if(Date.now()>lock)y0=y;return}
+  if(Date.now()<lock)return;
+  if(d>24){bascule(true);y0=y}else if(d<-24){bascule(false);y0=y}})},{passive:true});
+mq.addEventListener&&mq.addEventListener('change',()=>{if(!mq.matches)bar.classList.remove('mini')});
+})();
+</script>
 <script>
 /* Fonctionnement hors connexion : met l'application en cache après la première ouverture */
 if('serviceWorker' in navigator && location.protocol==='https:'){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
