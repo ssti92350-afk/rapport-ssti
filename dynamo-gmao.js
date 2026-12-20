@@ -196,15 +196,19 @@ const saveStateOrig=saveState;const saveLocal=()=>saveStateOrig();
 const GMAO_INTERVALLE=3*60*1000;
 let minuteur=null;
 async function envoyerCopie(){clearTimeout(minuteur);minuteur=null;
-  if(!D.gmao||!D.gmao.id||(D.status==='valide'&&D.gmao.statut==='valide'))return; // test validé : rien à renvoyer (verrouillé par la GMAO)
+  if(D.gmao&&D.gmao.id?(D.status==='valide'&&D.gmao.statut==='valide'):!(D.status==='brouillon'&&commenceGmao()))return; // test validé : rien à renvoyer (verrouillé par la GMAO)
   if(typeof saveNow==='function')saveNow();
-  const avant=D.gmao.statut;const ok=await enregistrer();
+  const avant=D.gmao&&D.gmao.statut;const ok=await enregistrer();
   if(ok!==true&&ok&&ok.code==='42501'){alert(ok.message);try{await ouvrirTest(D.gmao.id,{demander:false})}catch(e){}}
-  else if(ok===true&&avant!==D.status)render()}
+  else if(ok===true&&avant!==D.status)render();else if(ok===true)renderSide()}
 saveState=function(){saveStateOrig();
   // Dossier déjà dans la GMAO : la copie part au plus tard 3 minutes après la première modification non envoyée.
-  if(!D.gmao||!D.gmao.id||(!SESS&&!IN_FRAME))return;
+  // Test commencé mais pas encore dans la GMAO : il y est créé au même rythme, pour être retrouvé partout (📂 Brouillons),
+  // que l'appli soit ouverte dans la GMAO ou seule (Chrome garde une mémoire séparée pour chacune).
+  if(!SESS&&!IN_FRAME)return;
+  if(!(D.gmao&&D.gmao.id)&&!(D.status==='brouillon'&&commenceGmao()))return;
   if(!minuteur)minuteur=setTimeout(envoyerCopie,GMAO_INTERVALLE)};
+function commenceGmao(){return !!(D.client||'').trim()&&(D.groups||[]).some(g=>(g.tests||[]).some(Boolean)||g.serie||g.appareil)}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&minuteur)envoyerCopie()});
 addEventListener('pagehide',()=>{if(minuteur)envoyerCopie()});
 
