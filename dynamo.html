@@ -241,7 +241,14 @@ let tab='param';
 let activeSlot=0;
 
 function load(k,def){try{const v=localStorage.getItem(k);return v?JSON.parse(v):structuredClone(def)}catch(e){return structuredClone(def)}}
-function saveState(){try{localStorage.setItem(LS_STATE,JSON.stringify(D))}catch(e){console.warn(e)}}
+/* Copie du dossier sur le poste : regroupée 3 s après la dernière modification (pas à chaque touche, pour ne pas ralentir le PC),
+   et faite tout de suite à la fermeture ou quand l'écran se met en veille (saveNow). */
+let saveT=null;
+function saveNow(){clearTimeout(saveT);saveT=null;let j;try{j=JSON.stringify(D);localStorage.setItem(LS_STATE,j)}catch(e){console.warn(e)}
+  try{dispatchEvent(new CustomEvent('dyn-saved',{detail:j}))}catch(e){}}
+function saveState(){clearTimeout(saveT);saveT=setTimeout(saveNow,3000)}
+addEventListener('pagehide',()=>{if(saveT)saveNow()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&saveT)saveNow()});
 function saveSettings(){localStorage.setItem(LS_SET,JSON.stringify(S))}
 function deepMerge(a,b){for(const k in b){if(b[k]&&typeof b[k]==='object'&&!Array.isArray(b[k])&&a[k]&&typeof a[k]==='object')deepMerge(a[k],b[k]);else if(b[k]!==undefined)a[k]=b[k]}return a}
 function uid(){return Math.random().toString(36).slice(2,10)}
