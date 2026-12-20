@@ -65,6 +65,10 @@ async function chargerGmao(){
   if(cl.status==='fulfilled'&&Array.isArray(cl.value))GM.clients=cl.value.filter(c=>c&&String(c.organisation||'').trim());
   if(ma.status==='fulfilled'&&Array.isArray(ma.value))GM.machines=ma.value.filter(m=>m&&!m.pret&&(m.modele||m.numero_serie));
   if(pk.status==='fulfilled'&&Array.isArray(pk.value))GM.park=pk.value;
+  // Fonction de lecture absente ou en erreur, ou liste vide : lecture directe de la table des équipements de mesure de la GMAO
+  // (celle de la page « Équipements de mesure », lisible par les membres).
+  if(!GM.park.length){try{const eq=await api('measurement_equipment?select=id,designation,serial_number,certificate_number,expires_on&order=designation.asc');
+    if(Array.isArray(eq)&&eq.length)GM.park=eq}catch(e){if(pk.status==='rejected')lastErr='Appareils de mesure de la GMAO illisibles : '+((pk.reason&&pk.reason.message)||e.message)}}
   GM.canSign=sg.status==='fulfilled'?sg.value===true:null;
   GM.migration=pk.status==='fulfilled'||sg.status==='fulfilled';
   GM.ready=true;LS(CACHE,{clients:GM.clients,machines:GM.machines,park:GM.park,at:Date.now()});
@@ -324,15 +328,19 @@ renderSide=function(){renderSideOrig();
    d'intervention sur ce poste (même site, liste ssti_eq) et appareils cochés dans les rapports d'intervention de la GMAO.
    Les appareils du bon type (dynamomètre, thermocouple…) en premier, puis tous les autres. */
 GM.eqRapports=(LS('dyn.gmao.eqrap.v1')||[]);
+const EQ_BASE=[{n:'Dynamomètre FGV-100XY',s:'Y9525H047',c:'CEFTC26090014'},{n:'Thermomètre RS 1316',s:'160203433',c:'2604132601'},{n:'Tachymètre PCET236',s:'N1016506',c:'VTF26-12763'}];
 function tousAppareils(){const m=new Map();const aj=(n,s,cal,cert,src)=>{s=String(s||'').trim();if(!s)return;const k=sn(s);if(!m.has(k))m.set(k,{name:String(n||'').trim(),serial:s,cal:cal||'',cert:cert||'',src});};
   GM.park.forEach(e=>aj(e.designation,e.serial_number,isoVersFr(e.expires_on),e.certificate_number,'GMAO'));
   let loc=[];try{loc=JSON.parse(localStorage.getItem('ssti_eq'))||[]}catch(e){}
   (Array.isArray(loc)?loc:[]).forEach(x=>aj(x.n,x.s,isoVersFr(x.e),x.c,'rapport'));
   GM.eqRapports.forEach(x=>aj(x.n,x.s,isoVersFr(x.e),x.c,'rapport'));
+  // Liste de base du formulaire de rapport d'intervention (index.html, DEF_EQ) : toujours proposée, même sur un poste neuf
+  // où le formulaire n'a jamais servi et quand la GMAO n'a pas encore d'appareils de mesure enregistrés.
+  EQ_BASE.forEach(x=>aj(x.n,x.s,'',x.c,'rapport'));
   Object.values(S.park||{}).forEach(l=>(l||[]).forEach(x=>aj(x.name,x.serial,x.cal,x.cert,'local')));
   return [...m.values()].sort((a,b)=>(a.name||'').localeCompare(b.name||'','fr'))}
 async function chargerEqRapports(){if(!SESS&&!IN_FRAME)return;
-  try{const rows=await api('rapports_intervention?select=eqSel:donnees->eqSel&order=date_intervention.desc.nullslast&limit=400');const m=new Map();
+  try{const rows=await api('rapports_intervention?select=eqSel:donnees->eqSel&donnees->eqSel=not.is.null&order=date_intervention.desc.nullslast&limit=400');const m=new Map();
     (rows||[]).forEach(r=>(Array.isArray(r.eqSel)?r.eqSel:[]).forEach(x=>{if(x&&x.s&&!m.has(sn(x.s)))m.set(sn(x.s),{n:x.n||'',s:String(x.s).trim(),c:x.c||'',e:x.e||''})}));
     GM.eqRapports=[...m.values()];LS('dyn.gmao.eqrap.v1',GM.eqRapports);if(tab==='param')renderMain()}catch(e){}}
 function listesAppareils(g){
@@ -344,6 +352,9 @@ function listesAppareils(g){
     const grp=(titre,l)=>{if(!l.length)return;const og=document.createElement('optgroup');og.label=titre;l.forEach(x=>{const o=document.createElement('option');o.value=x.serial;o.textContent=lib(x);og.appendChild(o)});el.appendChild(og)};
     grp('Autres appareils de ce type (rapports d\'intervention)',bon);grp('Tous les autres appareils de mesure',autres);
     const cur=g.eq&&g.eq[k]&&g.eq[k].serial;if(cur)el.value=[...el.options].find(o=>sn(o.value)===sn(cur))?.value||el.value;
+    // Un seul dynamomètre connu et rien de choisi : il est proposé d'office (modifiable).
+    const dyn=[...el.options].filter(o=>o.value&&CAT(o.textContent)==='force');
+    if(k==='force'&&!cur&&!locked()&&dyn.length===1){el.value=dyn[0].value;setTimeout(()=>el.dispatchEvent(new Event('change',{bubbles:true})),0)}
     el.onchange=()=>{g.eq=g.eq||{};const x=(S.park[k]||[]).find(y=>sn(y.serial)===sn(el.value))||tous.find(y=>sn(y.serial)===sn(el.value));
       g.eq[k]=x?{name:x.name||'',serial:x.serial,cal:x.cal||'',cert:x.cert||''}:null;S.lastEq[k]=g.eq[k];saveSettings();rememberInter(g);saveState()};
   });
