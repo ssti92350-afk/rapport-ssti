@@ -506,7 +506,7 @@ function viewAcq(g){
     <div style="margin-left:auto;text-align:right"><div class="small muted">Force instantanée</div><div class="live" id="liveV">${Number.isFinite(ACQ.live)?fmt(ACQ.live):'–'} <span style="font-size:16px;font-weight:500">N</span></div></div>
   </div>
   ${(!usbOK&&ACQ.src==='usb')||(!serOK&&ACQ.src==='serial')?`<div class="note" style="margin-top:12px">Ce navigateur ne permet pas l'accès ${ACQ.src==='usb'?'USB':'série'}. Utilisez <b>Google Chrome</b> ou <b>Microsoft Edge</b> (PC ou Mac).</div>`:''}
-  ${ACQ.src==='usb'?`<p class="small muted" style="margin:10px 0 0">Sur Mac, le dynamomètre est reconnu directement. Sur PC Windows, si le dynamomètre n'apparaît pas dans la liste, voir l'aide dans <a href="#" id="helpUsb">Paramètres › Connexion</a>.</p>`:''}
+  ${ACQ.src==='usb'?`<p class="small muted" style="margin:10px 0 0">Sur Mac, le dynamomètre est reconnu directement. Sur PC Windows, si le dynamomètre n'apparaît pas dans la liste, suivez l'aide illustrée <a href="#" id="helpUsb">« Brancher le dynamomètre »</a> (PC Windows et Mac).</p>`:''}
   </div>
   <div class="card">
     <div class="row" style="margin-bottom:10px"><h3 style="margin:0;margin-right:auto">Test ${activeSlot+1} — ${esc(g.appareil||'soudeuse')}</h3>
@@ -536,7 +536,7 @@ function liveChart(g){
 function bindAcq(g){
   const $=s=>document.querySelector(s);
   $('#src').onchange=e=>{ACQ.src=e.target.value;renderMain()};
-  $('#helpUsb')&&($('#helpUsb').onclick=e=>{e.preventDefault();openSettings('conn')});
+  $('#helpUsb')&&($('#helpUsb').onclick=e=>{e.preventDefault();tab='help';render();const mac=/Mac/.test(navigator.platform||navigator.userAgent);setTimeout(()=>document.querySelector(mac?'#h-mac':'#h-usb')?.scrollIntoView(),30)});
   if($('#conn'))$('#conn').onclick=()=>connectDrv(g,false);
   if($('#disc'))$('#disc').onclick=async()=>{ACQ.series=false;await stopRec(false);try{await ACQ.drv.disconnect()}catch(e){}ACQ.drv=null;ACQ.live=NaN;renderMain()};
   $('#tare').onclick=()=>ACQ.drv&&ACQ.drv.tare().catch(e=>alert(e.message||e));
@@ -1254,7 +1254,7 @@ function viewHelp(){
    </div></div>
 
   <div class="hsec" id="h-faq"><h3>🛠️ Problèmes fréquents</h3>
-   <details class="faq"><summary>Le dynamomètre n'apparaît pas quand je clique « Connecter »</summary><p>Utilisez Chrome ou Edge. Sur PC Windows, il faut installer une fois le pilote WinUSB avec Zadig (voir Paramètres › Acquisition et connexion) : dans Zadig, Options › List All Devices, choisir la ligne dont l'USB ID est 07CE 012C (souvent « Unknown Device »), WinUSB, « Install Driver », puis débrancher et rebrancher. Vérifiez aussi le câble USB et que le dynamomètre est allumé.</p></details>
+   <details class="faq"><summary>Le dynamomètre n'apparaît pas quand je clique « Connecter »</summary><p>Suivez l'aide illustrée « Brancher le dynamomètre » ci-dessus (PC Windows ou Mac). Utilisez Chrome ou Edge. Sur PC Windows, il faut installer une fois le pilote WinUSB avec Zadig (voir Paramètres › Acquisition et connexion) : dans Zadig, Options › List All Devices, choisir la ligne dont l'USB ID est 07CE 012C (souvent « Unknown Device »), WinUSB, « Install Driver », puis débrancher et rebrancher. Vérifiez aussi le câble USB et que le dynamomètre est allumé.</p></details>
    <details class="faq"><summary>L'enregistrement ne démarre pas</summary><p>Il démarre quand la force dépasse 0,1 N. Si l'appareil affiche déjà plus de 0,1 N au repos, faites une Tare. Le seuil se règle dans Paramètres.</p></details>
    <details class="faq"><summary>Un test est raté (bande mal placée, glissement…)</summary><p>Cliquez sur la case de ce test sous la courbe, puis sur « Refaire le test ». Les autres tests sont conservés.</p></details>
    <details class="faq"><summary>La largeur calculée est plus petite que la largeur mesurée</summary><p>La force est passée sous la ligne MIN pendant le pelage : la soudure présente probablement un manque (canal, pli, zone mal soudée). Regardez la bande. Si vous êtes sûr de la mesure, vous pouvez forcer une valeur dans « 3. Résultats ».</p></details>
@@ -1282,6 +1282,7 @@ render();
 <script src="dynamo-saisie.js"></script>
 <script src="dynamo-brouillons.js"></script>
 <script src="dynamo-navigation.js"></script>
+<script src="dynamo-aide-usb.js"></script>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});</script>
 </body>
 </html>
