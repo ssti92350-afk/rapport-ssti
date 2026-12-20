@@ -3803,6 +3803,51 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('#btnReset');if
 paint();
 })();
 </script>
+<style>
+.renov-box{display:flex;gap:10px;align-items:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:14px;cursor:pointer}
+.renov-box input{width:20px;height:20px;flex:none;margin-top:1px;accent-color:var(--accent)}
+.renov-box b{display:block}.renov-box small{opacity:.75}
+.renov-box.on{border-color:var(--accent);background:var(--accent-soft)}
+</style>
+<script>
+/* ===== Thermosoudeuse impulsion : rénovation d'un jeu de mâchoires / jeu de barres =====
+   Case dans le rapport impulsion. Cochée : seule la rubrique « Rénovation » (téflons et résistances de chauffe
+   sup./inf., + autres pièces à ajouter : connecteurs, supports de connecteurs…) est à remplir et imprimée ;
+   les rubriques habituelles de l'impulsion sont retirées du rapport, et il n'y a pas de préventif à planifier (N/A). */
+(()=>{
+const RNOM='Rénovation jeu de mâchoires / jeu de barres';
+const RITEMS=['Téflon supérieur','Téflon inférieur','Résistance de chauffe supérieure','Résistance de chauffe inférieure'];
+const imp=TYPES.impul;if(!imp)return;
+const ORIG=imp.sections.map(x=>x[0]);
+if(!imp.sections.some(x=>x[0]===RNOM))imp.sections.push([RNOM,'chk',RITEMS]);
+const TITRE=imp.titre,TITRE_R='RÉNOVATION JEU DE MÂCHOIRES / JEU DE BARRES – THERMOSOUDEUSE IMPULSION';
+const on=()=>!!choices['impul|renov'];
+window.isRenov=()=>type==='impul'&&on();
+/* Rubriques visibles selon le mode */
+const rm=rubMasq;
+rubMasq=function(nom,tt){const t=tt||type;if(t==='impul'){if(nom===RNOM)return !on();if(on()&&ORIG.includes(nom))return true}return rm(nom,tt)};
+const modeCache=nom=>type==='impul'&&(nom===RNOM?!on():on()&&ORIG.includes(nom));
+function boxHTML(){const o=on();return `<label class="renov-box${o?' on':''}" for="renovChk"><input type="checkbox" id="renovChk" ${o?'checked':''}><span><b>Rénovation de jeu de mâchoires / jeu de barres</b><small>${o?'Seules les pièces rénovées sont à remplir (téflons, résistances de chauffe, autres pièces à ajouter). Pas de préventif à planifier.':'À cocher quand seul le jeu de mâchoires / jeu de barres est rénové.'}</small></span></label>`}
+const rt=renderType;
+renderType=function(){imp.titre=on()?TITRE_R:TITRE;imp.titreRap=on()?"RAPPORT D'INTERVENTION – RÉNOVATION":undefined;
+  rt.apply(this,arguments);
+  if(type!=='impul')return;
+  document.querySelectorAll('#dyn section.rub-masq[data-si]').forEach(sec=>{const s=imp.sections[+sec.dataset.si];if(s&&modeCache(s[0]))sec.remove()});
+  $('dyn').insertAdjacentHTML('afterbegin',boxHTML());
+  if(typeof renumber==='function')try{renumber()}catch(e){}};
+const ro=renderOthers;
+renderOthers=function(){ro.apply(this,arguments);if(type!=='impul'||!on())return;
+  const si=imp.sections.findIndex(x=>x[0]===RNOM),sec=document.querySelector(`#dyn section[data-si="${si}"]`);if(!sec)return;
+  sec.querySelectorAll('[data-othadd]').forEach(b=>b.textContent='+ Ajouter une autre pièce');
+  sec.querySelectorAll('input[data-oth]').forEach(i=>{i.placeholder='Ex. connecteurs, supports de connecteurs…';const l=i.previousElementSibling;if(l)l.textContent='Autre pièce rénovée'})};
+document.addEventListener('change',ev=>{if(ev.target.id!=='renovChk')return;
+  if(ev.target.checked)choices['impul|renov']=true;else delete choices['impul|renov'];
+  const na=$('prochNA');if(na&&na.checked!==ev.target.checked){na.checked=ev.target.checked;na.dispatchEvent(new Event('change',{bubbles:true}))}
+  renderType();if(typeof applyCfg==='function')applyCfg();scheduleDraft();
+  toast(ev.target.checked?'Rapport de rénovation : seules les pièces rénovées sont à remplir':'Rapport impulsion habituel rétabli')});
+renderType();
+})();
+</script>
 <script>
 /* Fonctionnement hors connexion : met l'application en cache après la première ouverture */
 if('serviceWorker' in navigator && location.protocol==='https:'){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
