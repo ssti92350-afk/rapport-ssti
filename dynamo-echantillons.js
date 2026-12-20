@@ -48,7 +48,7 @@ viewParam=function(g){
 const visualOrig=visualHTML;
 visualHTML=function(g){
   const h=visualOrig(g);
-  return g.echantillon||g.sterilise?h.replace('<b>Rapport de test dynamométrique</b>',`<b>Rapport de test dynamométrique</b><span style="font-weight:600">Échantillon ${esc(g.echantillon||'–')} · ${etat(g)}</span>`):h;
+  return g.echantillon||g.sterilise?h.replace('<b>Rapport de test dynamométrique</b>',`<b>Rapport de test dynamométrique</b><span style="display:block;font-weight:600">Échantillon ${esc(g.echantillon||'–')} · ${etat(g)}</span>`):h;
 };
 
 const renderSideOrig=renderSide;
