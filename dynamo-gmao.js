@@ -11,6 +11,7 @@
    (fichier, dossier partagé Drive). */
 (()=>{
 const GMC={url:'https://ocvmabxnmvbrvqpouqae.supabase.co',key:'sb_publishable_xnPZV1U4PFySdG9W1kqm-A_JYFRgiZ2'};
+const GMAO_APP='https://weld-loaner-ledger.lovable.app';
 const IN_FRAME=window.parent!==window;
 const okOrigin=o=>/^https:\/\/([a-z0-9-]+\.)*(lovable\.app|lovableproject\.com)$/.test(o);
 const LS=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k));if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
@@ -96,9 +97,20 @@ async function rapportsMachine(serie){const k=sn(serie);if(!k||GM.rapports[k]||e
 /* ---------- Enregistrement du dossier dans la GMAO ---------- */
 function ligne(){
   const groupes=D.groups||[];
-  const machines=groupes.map(g=>{const r=groupResults(g);const f=r.done.length?r.done.reduce((s,x)=>s+(x.mean||0),0)/r.done.length:NaN;
-    return {modele:g.appareil||'',numero_serie:g.serie||'',type:g.type,complet:!!r.complete,conforme:r.complete?!!r.ok:null,largeur_mm:fin(r.meanW),force_moy:fin(f),
-      rapport_id:g.interLinked&&g.interRid?g.interRid:null,rapport_numero:g.interLinked&&g.interRef?g.interRef:null,facturer:g.forfait!==false,date:frVersIso(g.date)}});
+  // Une entrée par machine (n° de série, sinon modèle) : ses échantillons A, B, C… avant / après stérilisation.
+  // Un seul « Forfait test dynamométrique » par machine, quel que soit le nombre d'échantillons.
+  const parMachine=new Map();
+  groupes.forEach(g=>{const r=groupResults(g);const f=r.done.length?r.done.reduce((s,x)=>s+(x.mean||0),0)/r.done.length:NaN;
+    const cle=sn(g.serie)||('M:'+norm(g.appareil));
+    let m=parMachine.get(cle);
+    if(!m){m={modele:g.appareil||'',numero_serie:g.serie||'',type:g.type,rapport_id:null,rapport_numero:null,facturer:false,date:null,echantillons:[]};parMachine.set(cle,m)}
+    if(g.interLinked&&g.interRef&&!m.rapport_numero){m.rapport_numero=g.interRef;m.rapport_id=g.interRid||null}
+    if(g.forfait!==false)m.facturer=true;
+    const d=frVersIso(g.date);if(d&&(!m.date||d<m.date))m.date=d;
+    m.echantillons.push({echantillon:g.echantillon||'',sterilise:!!g.sterilise,materiau:g.materiau||'',complet:!!r.complete,conforme:r.complete?!!r.ok:null,largeur_mm:fin(r.meanW),force_moy:fin(f),bandelettes:r.done.length});
+  });
+  const machines=[...parMachine.values()].map(m=>{const e=m.echantillons;
+    return {...m,complet:e.length>0&&e.every(x=>x.complet),conforme:e.every(x=>x.complet)?e.every(x=>x.conforme):null}});
   const dyn=groupes.map(g=>g.eq&&g.eq.force).find(x=>x&&x.serial)||null;
   const dates=machines.map(m=>m.date).filter(Boolean).sort();
   const donnees={...D};delete donnees.gmao;
@@ -125,6 +137,50 @@ async function ouvrirTest(id,{demander=true}={}){
   D.gmao={id:r.id,numero:r.numero,maj:r.updated_at,statut:D.status};
   selId=D.groups[0]?.id||null;tab=D.status==='brouillon'?'param':'rep';saveLocal();render();return true;
 }
+
+
+/* ---------- PDF du test validé rangé dans le Drive (par la GMAO) ----------
+   Rapport réglementaire puis rapport visuel de chaque soudeuse, dessinés tels qu'à l'écran (mentions inchangées),
+   une page A4 chacun, envoyés à la GMAO qui les range dans « Tests dynamométriques » du Drive (une copie par test, remplacée
+   si le test est revalidé). Sans réseau, le PDF attend sur ce poste et repart au retour de la connexion. */
+const FILE_DRIVE='dyn.drive.queue.v1';
+const fileDrive=()=>LS(FILE_DRIVE)||{};
+function chargerPdfLib(){return window.PDFLib?Promise.resolve(window.PDFLib):new Promise((ok,ko)=>{const sc=document.createElement('script');sc.src='pdf-lib.min.js';sc.onload=()=>ok(window.PDFLib);sc.onerror=()=>ko(new Error('Générateur PDF indisponible (pdf-lib)'));document.head.appendChild(sc)})}
+const styleTexte=()=>[...document.querySelectorAll('style')].map(x=>x.textContent).join('\n');
+async function pageImage(html){
+  const box=document.createElement('div');box.style.cssText='position:fixed;left:-10000px;top:0;width:794px;background:#fff';box.innerHTML=html;document.body.append(box);
+  try{await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    const w=794,h=Math.max(1123,Math.ceil(box.scrollHeight));
+    const ser=new XMLSerializer(),xhtml=[...box.childNodes].map(n=>ser.serializeToString(n)).join('');
+    const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" style="width:${w}px;background:#fff"><style>${styleTexte().replace(/[<>&]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]))}</style>${xhtml}</div></foreignObject></svg>`;
+    const img=new Image();img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);await img.decode();
+    const k=2,c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.scale(k,k);x.drawImage(img,0,0);
+    const b=await new Promise(ok=>c.toBlob(ok,'image/jpeg',0.85));return {bytes:new Uint8Array(await b.arrayBuffer()),w,h};
+  }finally{box.remove()}
+}
+async function pdfDuTest(){
+  const {PDFDocument}=await chargerPdfLib();const pdf=await PDFDocument.create();
+  pdf.setTitle(`${(D.gmao&&D.gmao.numero)||'Test dynamométrique'} ${D.client||''}`.trim());pdf.setProducer('SSTI tests dynamométriques');
+  const pages=[...D.groups.map(g=>reportHTML(g)),...D.groups.map(g=>visualHTML(g))];
+  for(const html of pages){const im=await pageImage(html);const jpg=await pdf.embedJpg(im.bytes);
+    const A4W=595.28,A4H=841.89,m=14,sc=Math.min((A4W-2*m)/im.w,(A4H-2*m)/im.h);const pw=im.w*sc,ph=im.h*sc;
+    const pg=pdf.addPage([A4W,A4H]);pg.drawImage(jpg,{x:(A4W-pw)/2,y:A4H-m-ph,width:pw,height:ph})}
+  return pdf.save();
+}
+const enBase64=bytes=>new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=()=>ko(r.error);r.readAsDataURL(new Blob([bytes],{type:'application/pdf'}))});
+async function envoyerDrive(item){const t=await token();if(!t)throw new Error('Connexion GMAO requise pour ranger le PDF dans le Drive.');
+  const r=await fetch(GMAO_APP+'/api/public/test-dynamo-drive',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify(item)});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('Rangement Drive refusé ('+r.status+')'));return j}
+let driveBusy=false;
+async function viderFileDrive(){if(driveBusy||!navigator.onLine||(!SESS&&!IN_FRAME))return;const q=fileDrive();const ids=Object.keys(q);if(!ids.length)return;driveBusy=true;
+  try{for(const id of ids){try{await envoyerDrive(q[id]);const n=fileDrive();delete n[id];LS(FILE_DRIVE,n)}catch(e){lastErr='Drive : '+e.message}}}finally{driveBusy=false;renderSide()}}
+async function rangerDansDrive(){
+  if(!D.gmao||!D.gmao.id||D.status!=='valide')return;
+  try{const pdf=await pdfDuTest();const q=fileDrive();q[D.gmao.id]={id:D.gmao.id,updatedAt:D.gmao.maj,pdfBase64:await enBase64(pdf)};LS(FILE_DRIVE,q);
+    await viderFileDrive();return !fileDrive()[D.gmao.id];
+  }catch(e){lastErr='PDF pour le Drive : '+e.message;renderSide();return false}
+}
+addEventListener('online',()=>viderFileDrive());
 
 /* ---------- Branchements dans l'application ---------- */
 // Garde locale sans envoi (évite une boucle avec l'envoi automatique).
@@ -200,7 +256,7 @@ openSign=function(){
     if(D.status!=='valide'||avant==='valide'||(!SESS&&!IN_FRAME))return;
     if(GM.ready&&!GM.migration)return;
     const ok=await enregistrer();
-    if(ok===true){alert(`Test ${D.gmao.numero} validé et signé dans la GMAO.`);return}
+    if(ok===true){const drv=await rangerDansDrive();alert(`Test ${D.gmao.numero} validé et signé dans la GMAO.`+(drv?' Le PDF est rangé dans le Drive (« Tests dynamométriques »).':' Le PDF sera rangé dans le Drive dès que possible (encadré GMAO).'));return}
     alert('La GMAO a refusé la validation : '+ok.message+'\nLe test revient à son état précédent.');
     D.status=avant;D.sign=null;D.history.push({act:'validation refusée par la GMAO',by:S.userName,at:new Date().toLocaleString('fr-FR')});saveLocal();render()};
 };
@@ -230,6 +286,7 @@ renderSide=function(){renderSideOrig();
   box.innerHTML=co?`<div class="row" style="justify-content:space-between;margin-bottom:6px"><b>☁ GMAO</b>${D.gmao&&D.gmao.numero?`<span class="badge">${esc(D.gmao.numero)}</span>`:''}</div>
      <div class="small muted">${IN_FRAME?'Session de la GMAO':'Connecté : '+esc(SESS.email||'')}${GM.ready?` · ${GM.clients.length} clients, ${GM.park.length} appareils de mesure`:' · chargement…'}${GM.canSign?' · habilité à signer':''}</div>
      ${lastErr?`<div class="small" style="color:var(--ko);margin-top:6px">${esc(lastErr)}</div>`:''}
+     ${Object.keys(fileDrive()).length?`<div class="small" style="margin-top:6px">${Object.keys(fileDrive()).length} PDF en attente de rangement dans le Drive <button id="gmDrv" class="small">Réessayer</button></div>`:''}${D.status==='valide'&&D.gmao&&D.gmao.id?'<button id="gmDrvRe" class="small" style="margin-top:6px">Ranger le PDF dans le Drive</button>':''}
      <div class="stack" style="gap:6px;margin-top:8px">${D.status!=='valide'?`<button id="gmSave" ${busy?'disabled':''}>${busy?'Enregistrement…':D.gmao&&D.gmao.id?'Enregistré dans la GMAO ✓ (mise à jour auto)':'Enregistrer dans la GMAO'}</button>`:''}
      ${!IN_FRAME?'<button id="gmOut" class="small">Se déconnecter</button>':''}</div>`
    :`<b>☁ GMAO</b><p class="small muted" style="margin:4px 0 8px">Connectez-vous avec vos identifiants GMAO : clients, machines, appareils de mesure, rapports d'intervention et signature partagée.</p>
@@ -238,6 +295,8 @@ renderSide=function(){renderSideOrig();
   el.prepend(box);
   const wl=el.querySelector('#wfList');if(wl&&co)wl.textContent='Tests en attente de signature…';
   const sv=box.querySelector('#gmSave');if(sv)sv.onclick=async()=>{const ok=await enregistrer();if(ok!==true)alert('Enregistrement dans la GMAO impossible : '+ok.message)};
+  const dr=box.querySelector('#gmDrv');if(dr)dr.onclick=()=>{lastErr='';viderFileDrive()};
+  const dre=box.querySelector('#gmDrvRe');if(dre)dre.onclick=async()=>{dre.disabled=true;dre.textContent='Préparation du PDF…';const ok=await rangerDansDrive();alert(ok?'PDF rangé dans le Drive (« Tests dynamométriques »).':'PDF pas encore rangé : '+(lastErr||'réessayez plus tard'));renderSide()};
   const lo=box.querySelector('#gmOut');if(lo)lo.onclick=()=>{if(confirm('Se déconnecter de la GMAO sur ce poste ?'))logout()};
   const li=box.querySelector('#gmIn');if(li)li.onclick=async()=>{li.disabled=true;try{await login(box.querySelector('#gmMail').value,box.querySelector('#gmPw').value);lastErr='';await chargerGmao()}catch(e){lastErr=e.message;renderSide()}};
 };
@@ -245,7 +304,7 @@ renderSide=function(){renderSideOrig();
 /* ---------- Démarrage ---------- */
 if(GM.clients.length||GM.park.length)fusionner();
 render();
-(async()=>{await chargerGmao().catch(()=>{});
+(async()=>{await chargerGmao().catch(()=>{});viderFileDrive();
   const id=new URLSearchParams(location.search).get('test');
   if(id&&/^[0-9a-f-]{36}$/i.test(id)&&(!D.gmao||D.gmao.id!==id)){try{await ouvrirTest(id)}catch(e){alert(e.message)}}
 })();
