@@ -58,7 +58,7 @@ const CAT=d=>/dynamom|force|peel|pelage/i.test(d)?'force':/thermo|couple|temp|t�
 async function chargerGmao(){
   const t=await token();if(!t){renderSide();return}
   const [cl,ma,pk,sg]=await Promise.allSettled([
-    api('clients?select=organisation,adresse,code_postal,ville&order=organisation.asc&limit=5000'),
+    api('clients?select=organisation,adresse,code_postal,ville,contact_nom,numero_client&order=organisation.asc&limit=5000'),
     rpc('machines_connues'),rpc('appareils_mesure_tests'),rpc('peut_signer_tests_dynamo')]);
   if(cl.status==='fulfilled'&&Array.isArray(cl.value))GM.clients=cl.value.filter(c=>c&&String(c.organisation||'').trim());
   if(ma.status==='fulfilled'&&Array.isArray(ma.value))GM.machines=ma.value.filter(m=>m&&!m.pret&&(m.modele||m.numero_serie));
@@ -72,7 +72,8 @@ async function chargerGmao(){
 function fusionner(){
   const vus=new Set(S.clients.map(c=>norm(c.nom)));
   GM.clients.forEach(c=>{const k=norm(c.organisation);if(vus.has(k))return;vus.add(k);
-    S.clients.push({nom:String(c.organisation).trim(),adresse:[c.adresse,[c.code_postal,c.ville].filter(Boolean).join(' ')].filter(Boolean).join('\n'),code:'',gmao:true})});
+    S.clients.push({nom:String(c.organisation).trim(),adresse:[c.adresse,[c.code_postal,c.ville].filter(Boolean).join(' ')].filter(Boolean).join('\n'),code:c.numero_client||'',contact:c.contact_nom||'',gmao:true})});
+  GM.clients.forEach(c=>{const x=S.clients.find(y=>norm(y.nom)===norm(c.organisation));if(x){if(!x.contact&&c.contact_nom)x.contact=c.contact_nom;if(!x.code&&c.numero_client)x.code=c.numero_client;x.gmao=true}});
   S.clients.sort((a,b)=>a.nom.localeCompare(b.nom,'fr'));
   GM.park.forEach(e=>{const k=CAT(e.designation||'');if(!k||!e.serial_number)return;S.park[k]=S.park[k]||[];
     const x={name:e.designation||'',serial:String(e.serial_number).trim(),cal:isoVersFr(e.expires_on),cert:e.certificate_number||'',gmao:e.id};
@@ -201,7 +202,7 @@ viewParam=function(g){let h=viewParamOrig(g);
   const ms=machinesDuClient();
   if(ms.length)h+=`<datalist id="gmSerie">${ms.filter(m=>m.numero_serie).map(m=>`<option value="${esc(m.numero_serie)}">${esc([m.modele,m.organisation].filter(Boolean).join(' · '))}</option>`).join('')}</datalist>
     <datalist id="gmModele">${[...new Set(ms.map(m=>m.modele).filter(Boolean))].map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`;
-  if(g.interLinked&&g.serie)rapportsMachine(g.serie);
+  if(g.serie)rapportsMachine(g.serie);
   return h};
 const bindParamOrig=bindParam;
 bindParam=function(g){bindParamOrig(g);
@@ -222,8 +223,7 @@ bindParam=function(g){bindParamOrig(g);
         l.length?l.length+' rapport(s) d\'intervention de cette machine dans la GMAO : en choisir un reprend ses appareils de mesure (le dynamomètre choisi est gardé).':
         'Aucun rapport d\'intervention de cette machine dans la GMAO : le n° peut être saisi à la main.';
       card.insertBefore(p,card.querySelector('label.chk:last-of-type'))}}
-  if(s)s.addEventListener('change',()=>{if(g.interLinked)rapportsMachine(s.value)});
-};
+  };
 const interChoicesOrig=interChoices;
 interChoices=function(g){const l=interChoicesOrig(g);const gm=GM.rapports[sn(g.serie)]||[];
   gm.forEach(x=>{const i=l.findIndex(y=>y.ref===x.ref);if(i<0)l.unshift(x);else l[i]={...l[i],...x}});return l};
@@ -301,10 +301,109 @@ renderSide=function(){renderSideOrig();
   const li=box.querySelector('#gmIn');if(li)li.onclick=async()=>{li.disabled=true;try{await login(box.querySelector('#gmMail').value,box.querySelector('#gmPw').value);lastErr='';await chargerGmao()}catch(e){lastErr=e.message;renderSide()}};
 };
 
+/* ---------- Tous les appareils de mesure des rapports d'intervention ----------
+   Listes déroulantes « Appareils de mesure utilisés » : appareils de la GMAO, appareils du formulaire de rapport
+   d'intervention sur ce poste (même site, liste ssti_eq) et appareils cochés dans les rapports d'intervention de la GMAO.
+   Les appareils du bon type (dynamomètre, thermocouple…) en premier, puis tous les autres. */
+GM.eqRapports=(LS('dyn.gmao.eqrap.v1')||[]);
+function tousAppareils(){const m=new Map();const aj=(n,s,cal,cert,src)=>{s=String(s||'').trim();if(!s)return;const k=sn(s);if(!m.has(k))m.set(k,{name:String(n||'').trim(),serial:s,cal:cal||'',cert:cert||'',src});};
+  GM.park.forEach(e=>aj(e.designation,e.serial_number,isoVersFr(e.expires_on),e.certificate_number,'GMAO'));
+  let loc=[];try{loc=JSON.parse(localStorage.getItem('ssti_eq'))||[]}catch(e){}
+  (Array.isArray(loc)?loc:[]).forEach(x=>aj(x.n,x.s,isoVersFr(x.e),x.c,'rapport'));
+  GM.eqRapports.forEach(x=>aj(x.n,x.s,isoVersFr(x.e),x.c,'rapport'));
+  Object.values(S.park||{}).forEach(l=>(l||[]).forEach(x=>aj(x.name,x.serial,x.cal,x.cert,'local')));
+  return [...m.values()].sort((a,b)=>(a.name||'').localeCompare(b.name||'','fr'))}
+async function chargerEqRapports(){if(!SESS&&!IN_FRAME)return;
+  try{const rows=await api('rapports_intervention?select=eqSel:donnees->eqSel&order=date_intervention.desc.nullslast&limit=400');const m=new Map();
+    (rows||[]).forEach(r=>(Array.isArray(r.eqSel)?r.eqSel:[]).forEach(x=>{if(x&&x.s&&!m.has(sn(x.s)))m.set(sn(x.s),{n:x.n||'',s:String(x.s).trim(),c:x.c||'',e:x.e||''})}));
+    GM.eqRapports=[...m.values()];LS('dyn.gmao.eqrap.v1',GM.eqRapports);if(tab==='param')renderMain()}catch(e){}}
+function listesAppareils(g){
+  const tous=tousAppareils();
+  document.querySelectorAll('#tabBody select[data-eq]').forEach(el=>{const k=el.dataset.eq;
+    const dans=new Set([...el.options].map(o=>sn(o.value)).filter(Boolean));
+    const lib=x=>(x.name?x.name+' · ':'')+'SN '+x.serial+(x.cal?' · cal. '+x.cal:'');
+    const bon=tous.filter(x=>!dans.has(sn(x.serial))&&CAT(x.name)===k),autres=tous.filter(x=>!dans.has(sn(x.serial))&&CAT(x.name)!==k);
+    const grp=(titre,l)=>{if(!l.length)return;const og=document.createElement('optgroup');og.label=titre;l.forEach(x=>{const o=document.createElement('option');o.value=x.serial;o.textContent=lib(x);og.appendChild(o)});el.appendChild(og)};
+    grp('Autres appareils de ce type (rapports d\'intervention)',bon);grp('Tous les autres appareils de mesure',autres);
+    const cur=g.eq&&g.eq[k]&&g.eq[k].serial;if(cur)el.value=[...el.options].find(o=>sn(o.value)===sn(cur))?.value||el.value;
+    el.onchange=()=>{g.eq=g.eq||{};const x=(S.park[k]||[]).find(y=>sn(y.serial)===sn(el.value))||tous.find(y=>sn(y.serial)===sn(el.value));
+      g.eq[k]=x?{name:x.name||'',serial:x.serial,cal:x.cal||'',cert:x.cert||''}:null;S.lastEq[k]=g.eq[k];saveSettings();rememberInter(g);saveState()};
+  });
+}
+
+/* ---------- Proposition du dernier rapport d'intervention de la machine ----------
+   Dès que le n° de série est saisi, le dernier rapport d'intervention de cette machine dans la GMAO est proposé :
+   « Oui, relier » coche la case et reprend ses appareils de mesure (le dynamomètre choisi est gardé), « Non » laisse le test indépendant. */
+function proposerRapport(g){
+  if(g.interLinked||!g.serie||locked())return;const k=sn(g.serie);
+  if(g.interRefus===k)return;
+  const l=GM.rapports[k];if(!l){rapportsMachine(g.serie);return}
+  const r=l[0];if(!r)return;
+  const card=document.querySelector('#tabBody [data-k="serie"]')?.closest('.card');if(!card||document.getElementById('gmProp'))return;
+  const d=document.createElement('div');d.id='gmProp';
+  d.style.cssText='margin-top:12px;border:2px solid #1f5fbf;background:#e8f0fc;border-radius:10px;padding:12px 14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap';
+  d.innerHTML=`<div style="flex:1;min-width:220px"><b style="color:#1f5fbf">🔧 Dernier rapport d'intervention de cette machine</b><br>
+    N° <b>${esc(r.ref)}</b> · ${esc(r.type)}${r.date?' · du '+esc(r.date):''}${l.length>1?` <span class="small muted">(${l.length} rapports pour cette machine)</span>`:''}<br>
+    <span class="small muted">Relier ce test à ce rapport ? Ses appareils de mesure seront repris.</span></div>
+    <button class="primary" id="gmPropOui">Oui, relier</button><button id="gmPropNon">Non</button>`;
+  card.appendChild(d);
+  d.querySelector('#gmPropOui').onclick=()=>{g.interLinked=true;g.interRef=r.ref;g.interRid=r.rid||'';g.interType=r.type||g.interType;g.interDate=r.date||g.interDate;
+    if(r.eq)for(const q in r.eq)if(q!=='force'||!(g.eq&&g.eq.force&&g.eq.force.serial)){g.eq=g.eq||{};g.eq[q]=r.eq[q]}
+    rememberInter(g);saveState();renderSide();renderMain()};
+  d.querySelector('#gmPropNon').onclick=()=>{g.interRefus=k;saveState();d.remove()};
+}
+const bindParamGm=bindParam;
+bindParam=function(g){bindParamGm(g);try{listesAppareils(g);proposerRapport(g)}catch(e){console.warn(e)}
+  const s=document.querySelector('#tabBody [data-k="serie"]');if(s)s.addEventListener('change',()=>{if(s.value.trim())rapportsMachine(s.value)})};
+
+/* ---------- Client : contact modifiable, nouveau client ----------
+   Le nom, l'adresse et le contact restent toujours modifiables (choisir un client de la liste ne fait que pré-remplir).
+   Un client absent de la GMAO est signalé « Nouveau client » : il peut être créé dans la GMAO (droit Clients) ou
+   simplement gardé dans ce test. Le contact n'est pas imprimé sur le rapport réglementaire. */
+const renderSideCli=renderSide;
+renderSide=function(){renderSideCli.apply(this,arguments);
+  const cli=document.getElementById('cli'),code=document.getElementById('cliCode');if(!cli||document.getElementById('cliCt'))return;
+  const lab=document.createElement('label');lab.className='f';
+  lab.innerHTML='<span>Contact chez le client <span class="muted">(facultatif, modifiable)</span></span><input id="cliCt" placeholder="Nom de l\'interlocuteur sur place">';
+  code.closest('label').after(lab);const ct=lab.querySelector('input');ct.value=D.clientContact||'';
+  const info=document.createElement('div');info.id='cliNew';info.className='small';info.style.cssText='display:none;border:1.5px dashed #e8a33a;background:#fff8ec;border-radius:8px;padding:8px 10px';
+  lab.after(info);
+  const connu=()=>S.clients.find(c=>c.nom.trim().toLowerCase()===String(D.client||'').trim().toLowerCase());
+  const majInfo=()=>{const nom=String(D.client||'').trim(),c=connu();
+    if(!nom||(c&&c.gmao)){info.style.display='none';return}
+    info.style.display='block';
+    info.innerHTML=`<b style="color:#7a4500">${c?'Client mémorisé sur ce poste, absent de la GMAO':'Nouveau client'}</b><br>
+      <span class="muted">Il est gardé dans ce test. Vous pouvez aussi le créer dans la GMAO :</span>
+      ${SESS||IN_FRAME?`<div class="grid g2" style="margin-top:6px;gap:6px"><input id="ncVille" placeholder="Ville *"><input id="ncCp" placeholder="Code postal"><input id="ncRue" placeholder="Adresse" style="grid-column:1/3"></div>
+      <button class="small primary" id="ncGo" style="margin-top:6px">＋ Créer ce client dans la GMAO</button>`:'<br><span class="muted">(connectez-vous à la GMAO pour le créer)</span>'}`;
+    const go=info.querySelector('#ncGo');if(!go)return;
+    const m=/^(.*?)(?:\n|^)\s*(\d{5})\s+(.+)$/s.exec(D.clientAddress||'');if(m){info.querySelector('#ncRue').value=m[1].trim();info.querySelector('#ncCp').value=m[2];info.querySelector('#ncVille').value=m[3].trim()}
+    go.onclick=async()=>{const ville=info.querySelector('#ncVille').value.trim();if(!ville)return alert('La ville est obligatoire pour créer le client dans la GMAO.');
+      go.disabled=true;go.textContent='Création…';
+      try{const r=await rpc('create_client_if_absent',{nom:nom,city:ville,street:info.querySelector('#ncRue').value.trim(),postal:info.querySelector('#ncCp').value.trim(),contact:ct.value.trim()});
+        const c0=Array.isArray(r)?r[0]:r;GM.clients.push(c0||{organisation:nom,ville});
+        D.clientAddress=[info.querySelector('#ncRue').value.trim(),[info.querySelector('#ncCp').value.trim(),ville].filter(Boolean).join(' ')].filter(Boolean).join('\n');D.clientCode=(c0&&c0.numero_client)||D.clientCode||'';
+        const x=connu();if(x){x.gmao=true;x.adresse=D.clientAddress}else S.clients.push({nom,adresse:D.clientAddress,code:D.clientCode,contact:ct.value.trim(),gmao:true});
+        S.clients.sort((a,b)=>a.nom.localeCompare(b.nom,'fr'));saveSettings();saveState();renderSide();alert('Client « '+nom+' » créé dans la GMAO.')}
+      catch(e){go.disabled=false;go.textContent='＋ Créer ce client dans la GMAO';
+        alert(/existe déjà|23505/i.test(e.message)?'Ce client existe déjà dans la GMAO (même nom et même ville) : choisissez-le dans la liste.':/Accès refusé|42501|permission/i.test(e.message)?'Création refusée : il faut le droit « Clients » dans la GMAO. Le client reste enregistré dans ce test.':'Création impossible : '+e.message)}};
+  };
+  majInfo();
+  ct.oninput=()=>{D.clientContact=ct.value;saveState()};
+  cli.addEventListener('input',()=>{const c=connu();if(c&&c.contact&&!ct.dataset.touche){ct.value=c.contact;D.clientContact=c.contact;saveState()}
+    /* nom changé vers un client inconnu : on n'hérite pas de l'adresse, du code ni du contact du client précédent */
+    if(!c&&D.clientAddress&&S.clients.some(x=>x.adresse===D.clientAddress)){const prec=S.clients.find(x=>x.adresse===D.clientAddress);D.clientAddress='';if(D.clientCode===prec.code)D.clientCode='';
+      const ad=document.getElementById('cliAdr'),cc=document.getElementById('cliCode');if(ad)ad.value='';if(cc)cc.value=D.clientCode;
+      if(!ct.dataset.touche&&prec.contact&&ct.value===prec.contact){ct.value='';D.clientContact=''}saveState()}
+    majInfo()});
+  ct.addEventListener('input',()=>{ct.dataset.touche='1'});
+  if(locked())ct.disabled=true;
+};
+
 /* ---------- Démarrage ---------- */
 if(GM.clients.length||GM.park.length)fusionner();
 render();
-(async()=>{await chargerGmao().catch(()=>{});viderFileDrive();
+(async()=>{await chargerGmao().catch(()=>{});viderFileDrive();chargerEqRapports();
   const id=new URLSearchParams(location.search).get('test');
   if(id&&/^[0-9a-f-]{36}$/i.test(id)&&(!D.gmao||D.gmao.id!==id)){try{await ouvrirTest(id)}catch(e){alert(e.message)}}
 })();
