@@ -1,0 +1,1274 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tests dynamométriques de scellage — SSTI</title>
+<meta name="theme-color" content="#1d4f7a"><link rel="icon" href="icon-192.png">
+<style>
+:root{
+  --bg:#f4f6f9; --panel:#fff; --ink:#1d2433; --muted:#667085; --line:#e3e7ee;
+  --accent:#1f5fbf; --accent-2:#e8f0fc; --ok:#17803d; --ok-bg:#e7f6ec; --ko:#c22b2b; --ko-bg:#fdecec; --warn:#a15c00; --warn-bg:#fff4e0;
+  --radius:10px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:var(--ink);background:var(--bg)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 12px}
+button:hover{border-color:#c5ccd8}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.primary:hover{background:#174f9f}
+button.danger{color:var(--ko)}
+button.big{padding:10px 18px;font-weight:600}
+button:disabled{opacity:.45;cursor:default}
+input,select,textarea{border:1px solid var(--line);border-radius:7px;padding:6px 8px;background:#fff;width:100%}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--accent-2);border-color:var(--accent)}
+input[type=checkbox]{width:auto}
+label.f{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}
+label.f > span{font-weight:500}
+label.chk{display:flex;align-items:center;gap:7px;font-size:13px}
+h1,h2,h3{margin:0}
+.app{display:grid;grid-template-columns:270px 1fr;grid-template-rows:auto 1fr;height:100vh}
+header.top{grid-column:1/3;display:flex;align-items:center;gap:10px;padding:10px 16px;background:#fff;border-bottom:1px solid var(--line)}
+header.top h1{font-size:16px;margin-right:auto}
+header.top h1 small{color:var(--muted);font-weight:400;margin-left:6px}
+aside{border-right:1px solid var(--line);background:#fff;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:14px}
+main{overflow:auto;padding:18px 22px 40px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+.card h3{font-size:14px;margin-bottom:12px}
+.grid{display:grid;gap:10px}
+.g2{grid-template-columns:repeat(2,1fr)} .g3{grid-template-columns:repeat(3,1fr)} .g4{grid-template-columns:repeat(4,1fr)} .g6{grid-template-columns:repeat(6,1fr)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.muted{color:var(--muted)} .small{font-size:12px}
+.grp{border:1px solid var(--line);border-radius:8px;padding:9px 10px;cursor:pointer;display:flex;flex-direction:column;gap:2px}
+.grp:hover{border-color:#c5ccd8}
+.grp.sel{border-color:var(--accent);background:var(--accent-2)}
+.grp b{font-size:13px}
+.badge{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:20px;background:#eef1f5;color:var(--muted)}
+.badge.ok{background:var(--ok-bg);color:var(--ok)} .badge.ko{background:var(--ko-bg);color:var(--ko)} .badge.warn{background:var(--warn-bg);color:var(--warn)}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:16px}
+.tabs button{border:none;border-bottom:2px solid transparent;border-radius:0;background:none;padding:9px 14px;color:var(--muted);font-weight:500}
+.tabs button.on{color:var(--accent);border-bottom-color:var(--accent)}
+.stack{display:flex;flex-direction:column;gap:16px}
+table.t{border-collapse:collapse;width:100%;font-size:13px}
+table.t th,table.t td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:right;white-space:nowrap}
+table.t th:first-child,table.t td:first-child{text-align:left}
+table.t th{white-space:normal;font-size:12px;color:var(--muted);font-weight:600}
+.ok{color:var(--ok);font-weight:600} .ko{color:var(--ko);font-weight:600}
+.slots{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.slot{border:1px solid var(--line);border-radius:9px;padding:9px;display:flex;flex-direction:column;gap:6px;background:#fff}
+.slot.active{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-2)}
+.slot .thumb{height:60px}
+.live{font-size:34px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+.status{display:inline-flex;align-items:center;gap:6px;font-size:13px}
+.dot{width:9px;height:9px;border-radius:50%;background:#bbb}
+.dot.on{background:#22a447} .dot.rec{background:#e03131;animation:bl 1s infinite}
+@keyframes bl{50%{opacity:.3}}
+.note{background:var(--warn-bg);border:1px solid #f3d9a8;color:#6b4300;border-radius:8px;padding:9px 12px;font-size:13px}
+.info{background:var(--accent-2);border:1px solid #cddcf5;color:#18407e;border-radius:8px;padding:9px 12px;font-size:13px}
+.chart svg{display:block;width:100%;height:auto}
+.kpi{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:9px}
+.kpi b{font-size:20px;font-variant-numeric:tabular-nums}
+.kpi span{font-size:12px;color:var(--muted)}
+dialog{border:none;border-radius:12px;padding:0;max-width:820px;width:92vw;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+dialog::backdrop{background:rgba(20,30,50,.35)}
+dialog .dh{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;align-items:center}
+dialog .dh h2{font-size:16px;margin-right:auto}
+dialog .db{padding:16px 18px;max-height:70vh;overflow:auto}
+dialog .df{padding:12px 18px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:8px}
+.overview{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:14px}
+
+/* ===== Aide ===== */
+.help h2{font-size:20px;margin-bottom:4px}
+.help .lead{color:var(--muted);margin:0 0 18px}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.step{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.step .n{width:30px;height:30px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
+.step h4{margin:0;font-size:15px}
+.step p{margin:0;font-size:13px;color:#3b4456}
+.step .ill{background:#f7f9fc;border-radius:8px;padding:6px;display:flex;justify-content:center}
+.step .ill svg{width:100%;height:110px}
+.step .tip{font-size:12px;background:var(--warn-bg);color:#6b4300;border-radius:6px;padding:5px 8px}
+.hsec{margin-top:26px}
+.hsec>h3{font-size:16px;margin-bottom:10px;display:flex;gap:8px;align-items:center}
+.crits{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.crit{border-radius:12px;padding:14px;background:#fff;border:1px solid var(--line);text-align:center}
+.crit .big{font-size:26px;font-weight:800;color:var(--accent)}
+.crit .ico{font-size:28px}
+.flow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.flow .st{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-width:170px}
+.flow .arr{font-size:22px;color:var(--muted)}
+details.faq{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-bottom:8px}
+details.faq summary{cursor:pointer;font-weight:600}
+details.faq p{margin:8px 0 0;color:#3b4456}
+.helpbar{position:sticky;top:-18px;background:var(--bg);padding:8px 0;z-index:2;display:flex;gap:6px;flex-wrap:wrap}
+.helpbar a{font-size:13px;padding:5px 10px;border-radius:20px;background:#fff;border:1px solid var(--line);color:var(--ink);text-decoration:none}
+#print-area{display:none}
+.empty{padding:40px;text-align:center;color:var(--muted)}
+/* ===== Rapport ===== */
+.rep{width:190mm;margin:0 auto;background:#fff;color:#000;font:9pt/1.25 Calibri,Carlito,Arial,sans-serif;padding:6mm 4mm}
+.rep .rh{display:flex;justify-content:space-between;align-items:flex-start;gap:10mm}
+.rep .lab{font-size:8.5pt;color:#333;max-width:80mm;white-space:pre-line}
+.rep .lab img{max-height:22mm;max-width:60mm;display:block;margin-bottom:2mm}
+.rep .client{border:1px solid #bbb;padding:3mm 5mm;min-width:62mm;text-align:center;color:#1f5fbf;font-weight:700;font-size:12pt;white-space:pre-line}
+.rep .ver{font-size:7pt;text-align:right;color:#444;margin-bottom:2mm}
+.rep h2{color:#1f5fbf;font-size:13pt;margin:3mm 0 2.5mm}
+.rep h3{color:#1f5fbf;font-size:11.5pt;margin:3.5mm 0 1.5mm}
+.rep table{border-collapse:collapse;width:100%}
+.rep td,.rep th{border:1px solid #000;padding:.4mm 1.5mm;font-size:8.3pt}
+.rep th{font-weight:400;color:#1f5fbf;border:none;text-align:center}
+.rep .c{text-align:center}
+.rep .crit td{height:5.5mm}
+.rep .chartbox{border:1px solid #bbb;padding:2mm}
+.rep .cert{border:1px solid #000;padding:2mm;font-size:8pt;margin-top:3mm}
+.rep .total{display:grid;grid-template-columns:50mm 1fr;row-gap:.6mm;margin-top:2mm;font-size:9.5pt}
+.rep .total b{font-size:11pt}
+.rep .foot{font-size:6pt;margin-top:1mm;color:#333}
+.rep .method{font-size:7pt;color:#444;margin-top:1mm}
+
+/* ===== Rapport visuel ===== */
+.vr{width:190mm;margin:0 auto;background:#fff;color:#1d2433;font:9pt/1.35 "Segoe UI",system-ui,Arial,sans-serif;padding:6mm 4mm}
+.vr .top{display:flex;justify-content:space-between;align-items:center;border-bottom:2.5px solid #1f5fbf;padding-bottom:3mm}
+.vr .top img{max-height:15mm;max-width:50mm;display:block}
+.vr .top .lab{font-size:7.5pt;color:#555;white-space:pre-line}
+.vr .top .tt{text-align:right}
+.vr .top .tt b{display:block;font-size:14pt;color:#1f5fbf;letter-spacing:-.2px}
+.vr .top .tt span{font-size:8pt;color:#667085}
+.vr .hero{display:flex;align-items:center;gap:5mm;margin:3mm 0;padding:3.5mm 5mm;border-radius:3mm}
+.vr .hero.ok{background:#e7f6ec;color:#0f5f2c} .vr .hero.ko{background:#fdecec;color:#9b1c1c}
+.vr .hero .ic{width:12mm;height:12mm;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:18pt;color:#fff;flex:none}
+.vr .hero.ok .ic{background:#17803d} .vr .hero.ko .ic{background:#c22b2b}
+.vr .hero b{font-size:15pt;display:block;letter-spacing:.3px}
+.vr .hero .cl{margin-left:auto;text-align:right;font-size:9pt;color:#1d2433;white-space:pre-line}
+.vr .hero .cl b{font-size:11pt;display:block;color:#1f5fbf}
+.vr .cards{display:grid;grid-template-columns:1fr 1fr;gap:3mm}
+.vr .cardv{border:1px solid #e3e7ee;border-radius:2.5mm;padding:2.5mm 3.5mm}
+.vr .cardv h4{margin:0 0 1.5mm;font-size:7.5pt;text-transform:uppercase;letter-spacing:.6px;color:#667085}
+.vr .kv{display:grid;grid-template-columns:auto 1fr;gap:.6mm 3mm;font-size:8.5pt}
+.vr .kv span{color:#667085}
+.vr .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:3mm;margin:3mm 0}
+.vr .kp{border-radius:2.5mm;padding:2.5mm 3mm;background:#f4f6f9;border-left:3px solid #1f5fbf}
+.vr .kp.ok{border-left-color:#17803d} .vr .kp.ko{border-left-color:#c22b2b}
+.vr .kp b{display:block;font-size:14pt;font-variant-numeric:tabular-nums}
+.vr .kp span{font-size:7.5pt;color:#667085}
+.vr h5{font-size:9.5pt;color:#1f5fbf;margin:3.5mm 0 1.5mm}
+.vr table{border-collapse:collapse;width:100%}
+.vr td,.vr th{padding:.8mm 1.8mm;border-bottom:1px solid #e3e7ee;font-size:8pt;text-align:left;white-space:nowrap}
+.vr .wrap td{white-space:normal}
+.vr th{color:#667085;font-weight:600;font-size:7.5pt}
+.vr .chip{display:inline-block;padding:.2mm 2.5mm;border-radius:5mm;font-weight:700;font-size:7.5pt}
+.vr .chip.ok{background:#e7f6ec;color:#17803d} .vr .chip.ko{background:#fdecec;color:#c22b2b} .vr .chip.na{background:#eef1f5;color:#667085}
+.vr .bar{height:2.2mm;background:#eef1f5;border-radius:2mm;position:relative;min-width:30mm}
+.vr .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:2mm}
+.vr .bar em{position:absolute;top:-.6mm;bottom:-.6mm;width:.5mm;background:#e08a1e}
+.vr .inter{display:flex;gap:4mm;align-items:center;border:1px dashed #1f5fbf;border-radius:2.5mm;padding:2mm 3.5mm;margin-top:3mm;font-size:8.5pt}
+.vr .inter a{color:#1f5fbf}
+.vr .legal{font-size:6.8pt;color:#555;margin-top:2.5mm}
+.vr .sign{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4mm;margin-top:3mm;font-size:8pt}
+.vr .sign div{border-top:1px solid #c5ccd8;padding-top:1mm;color:#667085}
+.vr .sign b{color:#1d2433;display:block}
+@media print{.vr{page-break-after:always;padding:0}.vr:last-child{page-break-after:auto}}
+@media print{
+  @page{size:A4;margin:8mm}
+  body{background:#fff}
+  .app,dialog{display:none!important}
+  #print-area{display:block}
+  .rep{page-break-after:always;padding:0}
+  .rep:last-child{page-break-after:auto}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <h1>Tests dynamométriques de scellage<small>EN 868-5 / DIN 58953-7</small></h1>
+    <button id="btnNew">Nouveau dossier</button>
+    <button id="btnOpen">Ouvrir…</button>
+    <button id="btnSave">Enregistrer</button>
+    <button id="btnImport">Importer Excel / CSV…</button>
+    <button id="btnGmao" title="Résumé des tests et forfaits à facturer, pour la GMAO">Export GMAO</button>
+    <button id="btnSettings">Paramètres</button>
+    <button id="btnHelp" class="primary">？ Aide</button>
+    <input type="file" id="fileOpen" accept=".json" hidden>
+    <input type="file" id="fileImport" accept=".xlsx,.xlsm,.csv,.txt" multiple hidden>
+  </header>
+  <aside id="side"></aside>
+  <main id="main"></main>
+</div>
+<div id="print-area"></div>
+
+<dialog id="dlgSettings">
+  <div class="dh"><h2>Paramètres</h2><button data-close>Fermer</button></div>
+  <div class="db" id="settingsBody"></div>
+  <div class="df"><button data-close class="primary">OK</button></div>
+</dialog>
+
+<dialog id="dlgSign">
+  <div class="dh"><h2>Vérifier et signer le rapport</h2><button data-close>Annuler</button></div>
+  <div class="db" id="signBody"></div>
+  <div class="df"><button data-close>Annuler</button><button id="signOk" class="primary">Signer et valider définitivement</button></div>
+</dialog>
+<dialog id="dlgPend">
+  <div class="dh"><h2>Rapports en attente de signature</h2><button data-close>Fermer</button></div>
+  <div class="db" id="pendBody"></div>
+</dialog>
+<script>
+"use strict";
+/* =========================================================
+   Données & persistance
+   ========================================================= */
+const LS_STATE='dyn.state.v1', LS_SET='dyn.settings.v1';
+const DEFAULT_SETTINGS={
+  labName:'', labAddress:'', logo:'', reportVersion:'Test dynamométrique soudeuse ver. 6',
+  minForce:1.5, tyvekMinForce:1.2, minWidth:6, maxTempDev:5, trimPct:10,
+  widthMethod:'continuite', ignoreRun:3, noise:0.1,
+  hz:20, nbPoints:200, trigger:0.1, repStyle:'reg', clients:[], interHistory:{}, signers:[], userName:'', park:null, lastEq:{}, forfaitCode:'', forfaitLabel:'Forfait test dynamométrique', speed:200, nbTests:5, autoStop:true, deviceHz:100, baud:9600,
+  instruments:{
+    force:{label:'force de scellage', serial:'', cal:''},
+    temp:{label:'thermocouple T°c', serial:'', cal:''},
+    press:{label:'pression de scellage', serial:'', cal:''},
+    speed:{label:'vitesse de scellage', serial:'', cal:''}
+  }
+};
+let S=load(LS_SET, DEFAULT_SETTINGS);
+S=deepMerge(structuredClone(DEFAULT_SETTINGS), S);
+if(!S.park){S.park={};for(const k in S.instruments){const x=S.instruments[k];S.park[k]=x.serial?[{name:'',serial:x.serial,cal:x.cal}]:[]}}
+let D=load(LS_STATE, null) || newDossier();
+D.id=D.id||uid();D.status=D.status||'brouillon';D.history=D.history||[];
+let selId=D.groups[0]?.id || null;
+let tab='param';
+let activeSlot=0;
+
+function load(k,def){try{const v=localStorage.getItem(k);return v?JSON.parse(v):structuredClone(def)}catch(e){return structuredClone(def)}}
+function saveState(){try{localStorage.setItem(LS_STATE,JSON.stringify(D))}catch(e){console.warn(e)}}
+function saveSettings(){localStorage.setItem(LS_SET,JSON.stringify(S))}
+function deepMerge(a,b){for(const k in b){if(b[k]&&typeof b[k]==='object'&&!Array.isArray(b[k])&&a[k]&&typeof a[k]==='object')deepMerge(a[k],b[k]);else if(b[k]!==undefined)a[k]=b[k]}return a}
+function uid(){return Math.random().toString(36).slice(2,10)}
+function today(){const d=new Date();return d.toLocaleDateString('fr-FR')}
+function newDossier(){return {id:uid(), status:'brouillon', preparedBy:'', sign:null, history:[], client:'', clientAddress:'', clientCode:'', groups:[newGroup()]}}
+function newGroup(){
+  return {id:uid(), appareil:'', serie:'', type:'impulsion',
+    tempSet:'', tempMes:'', forceSet:'', forceMes:'', vitSet:'', vitMes:'',
+    largTheo:'', largMes:'', fabricant:'', materiau:'', lot:'', tyvek:false, sterilise:false, humide:false,
+    fibres:0, irreg:0, dommages:0, verificateur:'', date:today(), largManuelle:'', note:'',
+    eq:structuredClone(S?.lastEq||{}), interLinked:false, interType:'préventif', interRef:'', interDate:'', interUrl:'', forfait:true,
+    tests:Array.from({length:S?.nbTests||5},()=>null)};
+}
+const G=()=>D.groups.find(g=>g.id===selId);
+const num=v=>{if(v===null||v===undefined||v==='')return NaN;return typeof v==='number'?v:parseFloat(String(v).replace(',','.'))};
+const fmt=(v,d=2)=>Number.isFinite(v)?v.toLocaleString('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d}):'–';
+const fmtN=v=>{const n=num(v);return Number.isFinite(n)?n.toLocaleString('fr-FR',{maximumFractionDigits:2}):(v||'')};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const COLORS=['#2f6fd0','#d0423b','#7fb03a','#7a4bb3','#1aa2b8','#e08a1e','#8c564b','#e377c2'];
+
+/* =========================================================
+   Calculs
+   ========================================================= */
+function minForceFor(g){return g.tyvek?S.tyvekMinForce:S.minForce}
+function widthRef(g){const m=num(g.largMes);return Number.isFinite(m)&&m>0?m:num(g.largTheo)}
+
+/* Analyse d'une courbe de pelage.
+   - zone de pelage : du premier au dernier point >= force mini (les pics isolés de moins de N points sont ignorés)
+   - force moyenne : moyenne de la zone après retrait de X % au début et X % à la fin (norme récente)
+   - largeur : largeur mesurée × part de la zone de pelage au-dessus de la force mini (continuité de la soudure)
+   - largeur "ancienne méthode Excel" : largeur × (points >= mini×1,025) / (points > 0,1 N), donnée pour comparaison */
+function analyze(test,g){
+  if(!test||!test.data||!test.data.length)return null;
+  const f=test.data.map(v=>Math.abs(num(v)||0));
+  const hz=test.hz||S.hz, speed=test.speed||S.speed;
+  const thr=minForceFor(g);
+  const max=Math.max(...f);
+  let runs=[],st=-1;
+  for(let i=0;i<=f.length;i++){const ok=i<f.length&&f[i]>=thr;if(ok&&st<0)st=i;if(!ok&&st>=0){runs.push([st,i-1]);st=-1}}
+  let kept=runs.filter(r=>r[1]-r[0]+1>=S.ignoreRun); if(!kept.length)kept=runs;
+  const W=widthRef(g);
+  const nNoise=f.filter(v=>v>S.noise).length, nGood=f.filter(v=>v>=thr*1.025).length;
+  const widthExcel=nNoise?W*nGood/nNoise:0;
+  if(!kept.length){
+    const pts=f.filter(v=>v>S.noise);
+    return {max,mean:pts.length?avg(pts):0,width:S.widthMethod==='excel'?widthExcel:0,widthCont:0,widthExcel,frac:0,zone:null,trim:null,peelMm:0,hz,speed,thr,okForce:max>=thr};
+  }
+  const a=kept[0][0], b=kept[kept.length-1][1];
+  const zone=f.slice(a,b+1), n=zone.length;
+  const frac=zone.filter(v=>v>=thr).length/n;
+  const t=Math.floor(n*S.trimPct/100);
+  const trimmed=zone.slice(t,n-t);
+  const mean=avg(trimmed.length?trimmed:zone);
+  const widthCont=W*frac;
+  return {max,mean,width:S.widthMethod==='excel'?widthExcel:widthCont,widthCont,widthExcel,frac,
+    zone:[a,b],trim:[a+t,b-t],peelMm:n/hz*speed/60,hz,speed,thr,okForce:max>=thr};
+}
+function avg(a){return a.reduce((s,v)=>s+v,0)/a.length}
+function groupResults(g){
+  const res=g.tests.map(t=>analyze(t,g));
+  const done=res.filter(Boolean);
+  const widths=done.map(r=>r.width);
+  const manual=num(g.largManuelle);
+  const meanW=Number.isFinite(manual)?manual:(widths.length?avg(widths):NaN);
+  const minW=Number.isFinite(manual)?manual:(widths.length?Math.min(...widths):NaN);
+  const okWidth=Number.isFinite(meanW)&&meanW>=S.minWidth&&minW>=S.minWidth;
+  const ts=num(g.tempSet), tm=num(g.tempMes);
+  const tempDev=Number.isFinite(ts)&&Number.isFinite(tm)?Math.abs(tm-ts):NaN;
+  const okTemp=!Number.isFinite(tempDev)||tempDev<=S.maxTempDev;
+  const okDefects=(num(g.fibres)||0)+(num(g.irreg)||0)+(num(g.dommages)||0)===0;
+  const okForce=done.length>0&&done.every(r=>r.okForce);
+  const complete=done.length>0;
+  return {res,done,meanW,minW,manual:Number.isFinite(manual),okWidth,tempDev,okTemp,okDefects,okForce,complete,
+    ok:complete&&okWidth&&okTemp&&okDefects&&okForce};
+}
+function groupTitle(g,i){return (g.appareil||'Soudeuse')+(g.serie?' · SN '+g.serie:'')+(g.materiau?' · '+g.materiau:'')||('Groupe '+(i+1))}
+
+/* =========================================================
+   Graphique SVG
+   ========================================================= */
+function niceStep(range,target){const raw=range/target, p=Math.pow(10,Math.floor(Math.log10(raw))), m=raw/p;return (m<1.5?1:m<3?2:m<7?5:10)*p}
+function chartSVG({series,minLine,w=900,h=330,xUnit='mm',showLegend=true,zones=null,compact=false,yMaxFixed,report=false}){
+  const pad=compact?{l:4,r:4,t:4,b:4}:{l:report?66:52,r:showLegend?110:16,t:14,b:38};
+  const iw=w-pad.l-pad.r, ih=h-pad.t-pad.b;
+  let xMax=1,yMax=yMaxFixed||1;
+  series.forEach(s=>{if(!s.data.length)return;const step=s.step||1;xMax=Math.max(xMax,(s.data.length-1)*step);if(!yMaxFixed)yMax=Math.max(yMax,...s.data.map(v=>Math.abs(v)))});
+  if(minLine&&!yMaxFixed)yMax=Math.max(yMax,minLine*1.4);
+  if(!yMaxFixed)yMax=Math.ceil(yMax*1.12);
+  const X=x=>pad.l+x/xMax*iw, Y=y=>pad.t+ih-y/yMax*ih;
+  let o=`<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,Arial" font-size="12">`;
+  if(!compact){
+    const ys=niceStep(yMax,6), xs=niceStep(xMax,10);
+    for(let y=0;y<=yMax+1e-9;y+=ys)o+=`<line x1="${pad.l}" x2="${pad.l+iw}" y1="${Y(y)}" y2="${Y(y)}" stroke="#e6e9ef"/><text x="${pad.l-6}" y="${Y(y)+4}" text-anchor="end" fill="#555">${fmt(y,ys<1?1:0)}</text>`;
+    for(let x=0;x<=xMax+1e-9;x+=xs)o+=`<line x1="${X(x)}" x2="${X(x)}" y1="${pad.t+ih}" y2="${pad.t+ih+4}" stroke="#999"/><text x="${X(x)}" y="${pad.t+ih+17}" text-anchor="middle" fill="#555">${fmt(x,xs<1?1:0)}</text>`;
+    o+=`<line x1="${pad.l}" x2="${pad.l+iw}" y1="${pad.t+ih}" y2="${pad.t+ih}" stroke="#888"/>`;
+    o+=`<text x="${pad.l+iw/2}" y="${h-4}" text-anchor="middle" fill="#333">${xUnit==='mm'?'Déplacement traverse (mm)':'Points'}</text>`;
+    if(report)o+=`<text transform="translate(22 ${pad.t+ih/2}) rotate(-90)" text-anchor="middle" fill="#333" font-size="7.5"><tspan x="0" dy="-9">Siegelnahtstärke / sealing strength /</tspan><tspan x="0" dy="9">sterkte van de sealnaad / résistance</tspan><tspan x="0" dy="9">du joint de soudage [N/15mm]</tspan></text>`;
+    else o+=`<text transform="translate(13 ${pad.t+ih/2}) rotate(-90)" text-anchor="middle" fill="#333">Force (N/15 mm)</text>`;
+  }
+  if(zones)zones.forEach(z=>{if(!z)return;o+=`<rect x="${X(z.a)}" y="${pad.t}" width="${Math.max(0,X(z.b)-X(z.a))}" height="${ih}" fill="${z.color}" opacity="${z.op||.12}"/>`});
+  if(minLine)o+=`<line x1="${pad.l}" x2="${pad.l+iw}" y1="${Y(minLine)}" y2="${Y(minLine)}" stroke="#e08a1e" stroke-width="1.6"/>`;
+  series.forEach(s=>{if(!s.data.length)return;const step=s.step||1;
+    const pts=s.data.map((v,i)=>`${X(i*step).toFixed(1)},${Y(Math.min(Math.abs(v),yMax)).toFixed(1)}`).join(' ');
+    o+=`<polyline points="${pts}" fill="none" stroke="${s.color}" stroke-width="${compact?1.3:1.7}" stroke-linejoin="round"/>`});
+  if(showLegend&&!compact){let ly=pad.t+20;
+    series.forEach(s=>{if(!s.label)return;o+=`<line x1="${w-pad.r+14}" x2="${w-pad.r+34}" y1="${ly}" y2="${ly}" stroke="${s.color}" stroke-width="2.5"/><text x="${w-pad.r+40}" y="${ly+4}" fill="#333">${esc(s.label)}</text>`;ly+=20});
+    if(minLine)o+=`<line x1="${w-pad.r+14}" x2="${w-pad.r+34}" y1="${ly}" y2="${ly}" stroke="#e08a1e" stroke-width="2.5"/><text x="${w-pad.r+40}" y="${ly+4}" fill="#333">MIN</text>`;
+  }
+  return o+'</svg>';
+}
+function testSeries(g,opts={}){
+  return g.tests.map((t,i)=>t&&t.data?{data:t.data.map(v=>Math.abs(num(v)||0)),step:(t.speed||S.speed)/60/(t.hz||S.hz),color:COLORS[i%COLORS.length],label:'Test '+(i+1)}:null).filter(Boolean);
+}
+
+/* =========================================================
+   Interface : barre latérale
+   ========================================================= */
+function renderSide(){
+  const el=document.getElementById('side');
+  let h=`<div class="stack" style="gap:10px">
+    <label class="f"><span>Client ${S.clients.length?'<span class="muted">('+S.clients.length+' en liste)</span>':''}</span><input id="cli" list="cliList" value="${esc(D.client)}" placeholder="Tapez ou choisissez un client"></label>
+    <datalist id="cliList">${S.clients.map(c=>`<option value="${esc(c.nom)}">${esc(c.code||'')}</option>`).join('')}</datalist>
+    <label class="f"><span>Adresse / ville</span><textarea id="cliAdr" rows="2" placeholder="ex. 75017 PARIS">${esc(D.clientAddress)}</textarea></label>
+    <label class="f"><span>Code client GMAO</span><input id="cliCode" value="${esc(D.clientCode||'')}"></label>
+    <button id="cliMem" class="small" ${D.client&&!S.clients.some(c=>c.nom.toLowerCase()===D.client.trim().toLowerCase())?'':'hidden'}>＋ Mémoriser ce client</button>
+  </div>
+  <div class="row" style="justify-content:space-between"><b>Soudeuses / échantillons</b><button id="addG" title="Ajouter">＋ Ajouter</button></div>
+  <div class="stack" style="gap:8px">`;
+  D.groups.forEach((g,i)=>{const r=groupResults(g);const n=r.done.length;
+    const badge=!r.complete?`<span class="badge">${n}/${g.tests.length} tests</span>`:r.ok?`<span class="badge ok">OK · ${n} tests</span>`:`<span class="badge ko">n. OK · ${n} tests</span>`;
+    h+=`<div class="grp ${g.id===selId&&tab!=='all'?'sel':''}" data-g="${g.id}"><b>${esc(g.appareil||'Nouvelle soudeuse')}${g.serie?' <span class="muted small">SN '+esc(g.serie)+'</span>':''}</b>
+      <span class="small muted">${esc([g.fabricant,g.materiau].filter(Boolean).join(' · ')||'Matériau non renseigné')}</span><div>${badge}</div></div>`});
+  h+=`</div><button id="btnAll" class="${tab==='all'?'primary':''}">Vue d'ensemble (tous les tracés)</button>
+   <div class="card" style="padding:12px"><div class="row" style="justify-content:space-between;margin-bottom:8px"><b>Validation</b>${statusBadge()}</div>
+   ${D.status==='valide'?`<div class="small">Signé par <b>${esc(D.sign?.name)}</b><br>le ${esc(D.sign?.date)}</div><button id="wfUnlock" class="small" style="margin-top:8px">Rouvrir pour correction</button>`:
+     `<div class="stack" style="gap:6px">${D.status!=='attente'?'<button id="wfPend">Mettre en attente de signature</button>':''}<button id="wfSign" class="primary">Vérifier et signer</button></div>`}
+   <button id="wfList" class="small" style="margin-top:8px;width:100%">Rapports en attente (Drive)…</button></div>`;
+  el.innerHTML=h;
+  el.querySelector('#cli').oninput=e=>{D.client=e.target.value;const c=S.clients.find(c=>c.nom===D.client);if(c){D.clientAddress=c.adresse||'';D.clientCode=c.code||'';el.querySelector('#cliAdr').value=D.clientAddress;el.querySelector('#cliCode').value=D.clientCode}el.querySelector('#cliMem').hidden=!D.client.trim()||S.clients.some(c=>c.nom.toLowerCase()===D.client.trim().toLowerCase());saveState()};
+  el.querySelector('#cliCode').oninput=e=>{D.clientCode=e.target.value;saveState()};
+  const cm=el.querySelector('#cliMem');cm.onclick=()=>{S.clients.push({nom:D.client.trim(),adresse:D.clientAddress,code:D.clientCode||''});S.clients.sort((a,b)=>a.nom.localeCompare(b.nom));saveSettings();renderSide()};
+  el.querySelector('#cliAdr').oninput=e=>{D.clientAddress=e.target.value;saveState()};
+  el.querySelector('#addG').onclick=()=>{if(locked())return alert('Dossier validé : rouvrez-le pour le modifier.');const g=newGroup();const prev=G();if(prev){['verificateur','fabricant','materiau','type'].forEach(k=>g[k]=prev[k])}D.groups.push(g);selId=g.id;tab='param';saveState();render()};
+  el.querySelectorAll('.grp').forEach(n=>n.onclick=()=>{selId=n.dataset.g;if(tab==='all'||tab==='help')tab='param';activeSlot=firstEmpty(G());render()});
+  el.querySelector('#btnAll').onclick=()=>{tab='all';render()};
+  if(locked())el.querySelectorAll('#cli,#cliAdr,#cliCode,#cliMem,#addG').forEach(e=>e.disabled=true);
+  const on=(id,f)=>{const n=el.querySelector(id);if(n)n.onclick=f};
+  on('#wfPend',putPending);on('#wfSign',openSign);on('#wfList',openPendingList);
+  on('#wfUnlock',()=>{if(!confirm('Rouvrir ce dossier ? La signature sera retirée et il devra être signé à nouveau.'))return;D.history.push({act:'rouvert',by:S.userName,at:new Date().toLocaleString('fr-FR')});D.status='brouillon';D.sign=null;saveState();render()});
+}
+function firstEmpty(g){if(!g)return 0;const i=g.tests.findIndex(t=>!t);return i<0?0:i}
+
+/* =========================================================
+   Interface : zone principale
+   ========================================================= */
+function render(){renderSide();renderMain()}
+function renderMain(){
+  const m=document.getElementById('main');
+  if(tab==='all'){m.innerHTML=viewAll();bindAll();return}
+  if(tab==='help'){m.innerHTML=viewHelp();m.querySelectorAll('.helpbar a').forEach(a=>a.onclick=e=>{e.preventDefault();document.querySelector(a.getAttribute('href')).scrollIntoView({behavior:'smooth'})});return}
+  const g=G();
+  if(!g){m.innerHTML=`<div class="empty">Aucune soudeuse. Cliquez sur « ＋ Ajouter ».</div>`;return}
+  m.innerHTML=`<div class="row" style="margin-bottom:6px"><h2 style="font-size:18px;margin-right:auto">${esc(g.appareil||'Nouvelle soudeuse')} ${g.serie?'<span class="muted" style="font-weight:400">· SN '+esc(g.serie)+'</span>':''}</h2>
+    <button id="dupG">Dupliquer</button><button id="delG" class="danger">Supprimer</button></div>
+   <div class="tabs">${[['param','1. Paramètres'],['acq','2. Acquisition'],['res','3. Résultats'],['rep','4. Rapport']].map(([k,l])=>`<button data-tab="${k}" class="${tab===k?'on':''}">${l}</button>`).join('')}<button id="tabHelp" style="margin-left:auto">？ Comment faire</button></div>
+   <div id="tabBody"></div>`;
+  m.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{if(ACQ.rec){ACQ.series=false;stopRec(false)}tab=b.dataset.tab;renderMain();if(tab==='acq'&&!ACQ.drv&&ACQ.src==='usb')connectDrv(g,true)});
+  m.querySelector('#tabHelp').onclick=()=>{const t=tab;tab='help';render();setTimeout(()=>document.querySelector(t==='res'?'#h-curve':t==='rep'?'#h-app':'#h-test')?.scrollIntoView(),30)};
+  m.querySelector('#delG').onclick=()=>{if(!confirm('Supprimer cette soudeuse et ses tests ?'))return;D.groups=D.groups.filter(x=>x.id!==g.id);selId=D.groups[0]?.id||null;saveState();render()};
+  m.querySelector('#dupG').onclick=()=>{const c=structuredClone(g);c.id=uid();c.tests=c.tests.map(()=>null);c.serie='';D.groups.push(c);selId=c.id;tab='param';saveState();render()};
+  const b=m.querySelector('#tabBody');
+  if(tab==='param'){b.innerHTML=viewParam(g);bindParam(g)}
+  else if(tab==='acq'){b.innerHTML=viewAcq(g);bindAcq(g)}
+  else if(tab==='res'){b.innerHTML=viewRes(g);bindRes(g)}
+  else if(tab==='rep'){b.innerHTML=viewRep(g);bindRep(g)}
+  if(locked()){
+    m.querySelectorAll('#tabBody input,#tabBody select,#tabBody textarea,#tabBody button:not([data-print]):not([data-style]):not([data-csv]):not([data-go]):not([data-set]),#dupG,#delG').forEach(e=>e.disabled=true);
+    b.insertAdjacentHTML('afterbegin',`<div class="info" style="margin-bottom:12px">🔒 Rapport validé et signé par <b>${esc(D.sign?.name)}</b> le ${esc(D.sign?.date)} : lecture seule.</div>`);
+  }
+}
+function locked(){return D.status==='valide'}
+
+/* ---------- 1. Paramètres ---------- */
+function fld(g,k,label,attrs=''){return `<label class="f"><span>${label}</span><input data-k="${k}" value="${esc(g[k])}" ${attrs}></label>`}
+function viewParam(g){
+  const imp=g.type==='impulsion';
+  return `<div class="stack">
+  <div class="card"><h3>Soudeuse</h3><div class="grid g4">
+    ${fld(g,'appareil','Appareil (modèle)','placeholder="ex. HM660ASV"')}
+    ${fld(g,'serie','Numéro de série')}
+    <label class="f"><span>Type de soudeuse</span><select data-k="type">
+      <option value="impulsion" ${imp?'selected':''}>Impulsion (temps de scellage)</option>
+      <option value="defilement" ${!imp?'selected':''}>À défilement / rotative (vitesse)</option></select></label>
+    ${fld(g,'verificateur','Vérificateur')}
+  </div></div>
+  <div class="card"><h3>Paramètres de soudage</h3>
+   <table class="t" style="max-width:720px"><tr><th></th><th style="text-align:left">Valeur prescrite</th><th style="text-align:left">Mesure externe</th><th></th></tr>
+    <tr><td>Température</td><td><input data-k="tempSet" value="${esc(g.tempSet)}"></td><td><input data-k="tempMes" value="${esc(g.tempMes)}"></td><td>°C</td></tr>
+    <tr><td>Force de serrage</td><td><input data-k="forceSet" value="${esc(g.forceSet)}"></td><td><input data-k="forceMes" value="${esc(g.forceMes)}"></td><td>N</td></tr>
+    <tr><td>${imp?'Temps de scellage':'Vitesse'}</td><td><input data-k="vitSet" value="${esc(g.vitSet)}"></td><td><input data-k="vitMes" value="${esc(g.vitMes)}"></td><td>${imp?'s':'m/min'}</td></tr>
+    <tr><td>Largeur de la bande de scellage</td><td><input data-k="largTheo" value="${esc(g.largTheo)}" placeholder="théorique, ex. 8"></td><td><input data-k="largMes" value="${esc(g.largMes)}" placeholder="mesurée, ex. 7,5"></td><td>mm</td></tr>
+   </table>
+   <p class="small muted" style="margin:8px 0 0">La largeur <b>mesurée</b> (au réglet / pied à coulisse) sert de base au calcul. Si elle est vide, la largeur théorique est utilisée.</p>
+  </div>
+  <div class="card"><h3>Matériau d'emballage</h3><div class="grid g4">
+    ${fld(g,'fabricant','Fabricant','placeholder="ex. SPS MEDICAL"')}
+    ${fld(g,'materiau','Désignation / échantillon','placeholder="ex. GAINE ULTRA C ST"')}
+    ${fld(g,'lot','LOT')}
+    ${fld(g,'date','Date du test')}
+  </div><div class="row" style="margin-top:12px;gap:22px">
+    <label class="chk"><input type="checkbox" data-k="tyvek" ${g.tyvek?'checked':''}> Tyvek (force mini ${fmt(S.tyvekMinForce,1)} N)</label>
+    <label class="chk"><input type="checkbox" data-k="sterilise" ${g.sterilise?'checked':''}> Matériau stérilisé</label>
+    <label class="chk"><input type="checkbox" data-k="humide" ${g.humide?'checked':''}> Testé à l'état humide</label>
+  </div></div>
+  <div class="card"><h3>Contrôle visuel</h3><div class="grid g3" style="max-width:720px">
+    ${fld(g,'fibres','Brins défibrés > 10 mm (nb)','inputmode="numeric"')}
+    ${fld(g,'irreg','Irrégularités dans la soudure (nb)','inputmode="numeric"')}
+    ${fld(g,'dommages','Dommages au matériau (nb)','inputmode="numeric"')}
+  </div></div>
+  <div class="card"><h3>Appareils de mesure utilisés</h3><div class="grid g4">
+   ${EQK.map(([k,lab])=>`<label class="f"><span>${lab}</span><select data-eq="${k}"><option value="">—</option>${(S.park[k]||[]).map(x=>`<option value="${esc(x.serial)}" ${g.eq&&g.eq[k]&&g.eq[k].serial===x.serial?'selected':''}>${esc((x.name?x.name+' · ':'')+'SN '+x.serial+(x.cal?' · cal. '+x.cal:''))}</option>`).join('')}${g.eq&&g.eq[k]&&!(S.park[k]||[]).some(x=>x.serial===g.eq[k].serial)?`<option selected value="${esc(g.eq[k].serial)}">SN ${esc(g.eq[k].serial)}</option>`:''}</select></label>`).join('')}
+  </div><p class="small muted" style="margin:6px 0 0">Liste des appareils à gérer dans <a href="#" data-park>Paramètres</a>. ${'Les choix sont repris automatiquement pour la soudeuse suivante'}${'; si le test est relié à une intervention déjà saisie, ses appareils sont repris.'}</p></div>
+  <div class="card"><h3>Intervention et facturation</h3>
+  <label class="chk"><input type="checkbox" data-k="interLinked" ${g.interLinked?'checked':''}> Relier ce test à un rapport d'intervention client</label>
+  ${g.interLinked?`<div class="grid g4" style="margin-top:10px">
+    <label class="f"><span>Type d'intervention</span><select data-k="interType">${['préventif','curatif'].map(v=>`<option ${g.interType===v?'selected':''}>${v}</option>`).join('')}</select></label>
+    <label class="f"><span>N° du rapport d'intervention${g.serie?' (SN '+esc(g.serie)+')':''}</span><input data-k="interRef" list="interList" value="${esc(g.interRef)}" placeholder="${g.serie?'choisir ou saisir':'renseignez d\'abord le n° de série'}"></label>
+    <datalist id="interList">${interChoices(g).map(x=>`<option value="${esc(x.ref)}">${esc([x.type,x.date].filter(Boolean).join(' · '))}</option>`).join('')}</datalist>
+    ${fld(g,'interDate','Date de l\'intervention')}
+    <label class="f"><span>Lien vers le rapport (GMAO), facultatif</span><input data-k="interUrl" value="${esc(g.interUrl)}" placeholder="https://…"></label>
+  </div>`:`<p class="small muted" style="margin:6px 0 0">Non coché : le test n'est relié à aucune intervention (ex. machine neuve, nouveau client).</p>`}
+  <label class="chk" style="margin-top:10px"><input type="checkbox" data-k="forfait" ${g.forfait!==false?'checked':''}> À facturer : ${esc(S.forfaitLabel)}${S.forfaitCode?' ('+esc(S.forfaitCode)+')':''}</label></div>
+  <div class="row"><button class="primary big" data-go="acq">Passer aux tests →</button><span class="small muted">Ces informations ne sont saisies qu'une fois ; une nouvelle soudeuse reprend le vérificateur, le matériau et le type de la précédente.</span></div>
+  </div>`;
+}
+function bindParam(g){
+  document.querySelectorAll('#tabBody [data-k]').forEach(el=>{
+    const ev=el.type==='checkbox'||el.tagName==='SELECT'?'change':'input';
+    el.addEventListener(ev,()=>{g[el.dataset.k]=el.type==='checkbox'?el.checked:el.value;if(el.dataset.k==='interRef'){const h=interChoices(g).find(x=>x.ref===el.value);if(h){g.interType=h.type||g.interType;g.interDate=h.date||g.interDate;g.interUrl=h.url||g.interUrl;if(h.eq)for(const k in h.eq)if(k!=='force'||!g.eq.force)g.eq[k]=h.eq[k]}}
+    if(/^inter/.test(el.dataset.k))rememberInter(g);
+    saveState();renderSide();if(['type','interLinked'].includes(el.dataset.k)||(el.dataset.k==='interRef'&&interChoices(g).some(x=>x.ref===el.value)))renderMain()});
+  });
+  document.querySelectorAll('[data-eq]').forEach(el=>el.onchange=()=>{const k=el.dataset.eq;g.eq=g.eq||{};const x=(S.park[k]||[]).find(x=>x.serial===el.value);g.eq[k]=x?{...x}:null;S.lastEq[k]=g.eq[k];saveSettings();rememberInter(g);saveState()});
+  const pk=document.querySelector('[data-park]');if(pk)pk.onclick=e=>{e.preventDefault();openSettings('park')};
+  document.querySelector('[data-go]').onclick=()=>{tab='acq';activeSlot=firstEmpty(g);renderMain();if(!ACQ.drv&&ACQ.src==='usb')connectDrv(g,true)};
+}
+
+/* ---------- 2. Acquisition ---------- */
+const ACQ={drv:null,src:'usb',live:NaN,rec:null,timer:null};
+function viewAcq(g){
+  const connected=!!ACQ.drv;
+  const usbOK='usb' in navigator, serOK='serial' in navigator;
+  return `<div class="stack">
+  <div class="card"><div class="row" style="gap:14px;align-items:flex-end">
+    <label class="f" style="width:250px"><span>Source</span><select id="src" ${connected?'disabled':''}>
+      <option value="usb" ${ACQ.src==='usb'?'selected':''}>Dynamomètre USB (protocole Toriemon)</option>
+      <option value="serial" ${ACQ.src==='serial'?'selected':''}>Port série (RS-232 / USB-série)</option>
+      <option value="sim" ${ACQ.src==='sim'?'selected':''}>Simulateur (démonstration)</option></select></label>
+    ${connected?`<button id="disc">Déconnecter</button>`:`<button id="conn" class="primary">Connecter</button>`}
+    <button id="tare" ${connected?'':'disabled'}>Tare (mise à zéro)</button>
+    <span class="status"><span class="dot ${ACQ.rec?'rec':connected?'on':''}"></span><span id="stTxt">${ACQ.rec?'Enregistrement…':connected?'Connecté':'Non connecté'}</span></span>
+    <div style="margin-left:auto;text-align:right"><div class="small muted">Force instantanée</div><div class="live" id="liveV">${Number.isFinite(ACQ.live)?fmt(ACQ.live):'–'} <span style="font-size:16px;font-weight:500">N</span></div></div>
+  </div>
+  ${(!usbOK&&ACQ.src==='usb')||(!serOK&&ACQ.src==='serial')?`<div class="note" style="margin-top:12px">Ce navigateur ne permet pas l'accès ${ACQ.src==='usb'?'USB':'série'}. Utilisez <b>Google Chrome</b> ou <b>Microsoft Edge</b> (PC ou Mac).</div>`:''}
+  ${ACQ.src==='usb'?`<p class="small muted" style="margin:10px 0 0">Sur Mac, le dynamomètre est reconnu directement. Sur PC Windows, si le dynamomètre n'apparaît pas dans la liste, voir l'aide dans <a href="#" id="helpUsb">Paramètres › Connexion</a>.</p>`:''}
+  </div>
+  <div class="card">
+    <div class="row" style="margin-bottom:10px"><h3 style="margin:0;margin-right:auto">Test ${activeSlot+1} — ${esc(g.appareil||'soudeuse')}</h3>
+      <span class="small muted">${S.hz} Hz · ${S.nbPoints} points max · départ à ${fmt(S.trigger,1)} N${S.autoStop?' · arrêt auto après rupture':''}</span>
+      ${ACQ.rec?`<button id="stop" class="big">■ ${ACQ.rec.armed?'Pause':'Arrêter'}</button>`:
+        `<button id="start" class="primary big" ${connected?'':'disabled'}>▶ ${g.tests[activeSlot]?'Refaire le test '+(activeSlot+1)+' puis continuer':g.tests.some(Boolean)?'Reprendre au test '+(activeSlot+1):'Lancer les tests'}</button>`}</div>
+    <div class="info" id="banner" style="margin-bottom:10px;font-size:14px">${bannerHTML()}</div>
+    <div class="chart" id="liveChart">${liveChart(g)}</div>
+  </div>
+  <div class="slots">${g.tests.map((t,i)=>{const r=analyze(t,g);return `<div class="slot ${i===activeSlot?'active':''}" data-slot="${i}">
+     <div class="row" style="justify-content:space-between"><b>Test ${i+1}</b>${r?`<span class="badge ${r.okForce?'ok':'ko'}">${r.okForce?'OK':'n. OK'}</span>`:'<span class="badge">vide</span>'}</div>
+     <div class="thumb">${t?chartSVG({series:[{data:t.data.map(v=>Math.abs(num(v)||0)),color:COLORS[i%COLORS.length]}],minLine:minForceFor(g),w:200,h:60,compact:true,yMaxFixed:Math.max(6,Math.ceil(r.max*1.15))}):''}</div>
+     <div class="small">${r?`max ${fmt(r.max)} · moy ${fmt(r.mean)} N<br>largeur ${fmt(r.width,1)} mm`:'<span class="muted">Cliquez pour sélectionner</span>'}</div>
+     ${t?`<button class="small danger" data-clear="${i}">Effacer</button>`:''}</div>`}).join('')}</div>
+  <div class="row"><button class="primary big" data-go="res">Voir les résultats →</button></div>
+  </div>`;
+}
+function liveChart(g){
+  const t=ACQ.rec?{data:ACQ.rec.data,hz:S.hz,speed:S.speed}:g.tests[activeSlot];
+  const series=t&&t.data.length?[{data:t.data.map(v=>Math.abs(num(v)||0)),step:(t.speed||S.speed)/60/(t.hz||S.hz),color:COLORS[activeSlot%COLORS.length],label:'Test '+(activeSlot+1)}]:[];
+  if(!series.length)return chartSVG({series:[{data:Array(S.nbPoints).fill(0),step:S.speed/60/S.hz,color:'transparent'}],minLine:minForceFor(g),yMaxFixed:8,showLegend:false});
+  const r=!ACQ.rec&&analyze(t,g);
+  const step=series[0].step;
+  const zones=r&&r.zone?[{a:r.zone[0]*step,b:r.zone[1]*step,color:'#2f6fd0',op:.06},{a:r.trim[0]*step,b:r.trim[1]*step,color:'#2f6fd0',op:.10}]:null;
+  return chartSVG({series,minLine:minForceFor(g),zones,yMaxFixed:Math.max(8,Math.ceil(Math.max(...series[0].data)*1.15))});
+}
+function bindAcq(g){
+  const $=s=>document.querySelector(s);
+  $('#src').onchange=e=>{ACQ.src=e.target.value;renderMain()};
+  $('#helpUsb')&&($('#helpUsb').onclick=e=>{e.preventDefault();openSettings('conn')});
+  if($('#conn'))$('#conn').onclick=()=>connectDrv(g,false);
+  if($('#disc'))$('#disc').onclick=async()=>{ACQ.series=false;await stopRec(false);try{await ACQ.drv.disconnect()}catch(e){}ACQ.drv=null;ACQ.live=NaN;renderMain()};
+  $('#tare').onclick=()=>ACQ.drv&&ACQ.drv.tare().catch(e=>alert(e.message||e));
+  if($('#start'))$('#start').onclick=()=>{ACQ.series=true;startRec(g)};
+  if($('#stop'))$('#stop').onclick=()=>{const armed=ACQ.rec&&ACQ.rec.armed;ACQ.series=false;stopRec(!armed)};
+  if($('#redo'))$('#redo').onclick=()=>{ACQ.series=false;startRec(g)};
+  document.querySelectorAll('[data-slot]').forEach(n=>n.onclick=e=>{if(e.target.closest('[data-clear]')||ACQ.rec)return;activeSlot=+n.dataset.slot;renderMain()});
+  document.querySelectorAll('[data-clear]').forEach(b=>b.onclick=()=>{if(!confirm('Effacer le test '+(+b.dataset.clear+1)+' ?'))return;g.tests[+b.dataset.clear]=null;saveState();renderSide();renderMain()});
+  $('[data-go]').onclick=()=>{tab='res';renderMain()};
+}
+function onSample(v){
+  ACQ.live=v;
+  const lv=document.getElementById('liveV');
+  if(lv)lv.firstChild.nodeValue=fmt(v)+' ';
+  const R=ACQ.rec;if(!R)return;
+  R.cnt++;
+  if(R.cnt%R.decim!==0)return;
+  const a=Math.abs(v);
+  if(R.armed){ // attente du déclenchement (comme le « Trigger 0,1 » de Toriemon)
+    if(a<S.trigger){R.below++;return}
+    if(R.below<Math.round(S.hz*0.5))return; // la force doit d'abord être retombée sous le seuil
+    R.armed=false;setStatus();
+  }
+  R.data.push(+v.toFixed(3));
+  if(a>=R.thr)R.peeled=true;
+  if(R.peeled&&a<Math.max(S.noise*3,0.3))R.low++;else R.low=0;
+  if(R.data.length>=S.nbPoints||(S.autoStop&&R.peeled&&R.low>=Math.round(S.hz*1.5)))stopRec(true);
+}
+function setStatus(){
+  const R=ACQ.rec,t=document.getElementById('stTxt'),d=document.querySelector('.status .dot'),bn=document.getElementById('banner');
+  if(t)t.textContent=R?(R.armed?'En attente du départ…':'Enregistrement…'):ACQ.drv?'Connecté':'Non connecté';
+  if(d)d.className='dot '+(R?'rec':ACQ.drv?'on':'');
+  if(bn)bn.innerHTML=bannerHTML();
+}
+function bannerHTML(){
+  const R=ACQ.rec;
+  if(!ACQ.drv)return `<b>1.</b> Branchez le dynamomètre puis cliquez « Connecter ».`;
+  if(!R)return `Prêt. Cliquez <b>« Lancer les tests »</b> (ou appuyez sur <b>Espace</b>) : les tests s'enchaînent ensuite tout seuls.`;
+  if(R.armed)return `<b>Test ${R.slot+1}</b> — placez l'échantillon ${R.slot+1} et lancez le banc. L'enregistrement démarre dès ${fmt(S.trigger,1)} N.`;
+  return `<b>Test ${R.slot+1}</b> — enregistrement en cours… (${R.data.length}/${S.nbPoints} points)`;
+}
+function startRec(g,armed=S.trigger>0){
+  if(!ACQ.drv||ACQ.rec||locked())return;
+  const decim=Math.max(1,Math.round((ACQ.drv.rate||S.hz)/S.hz));
+  ACQ.rec={g,slot:activeSlot,data:[],cnt:-1,decim,thr:minForceFor(g),peeled:false,low:0,armed,below:0};
+  if(ACQ.drv.newCurve)ACQ.drv.newCurve();
+  renderMain();
+  ACQ.timer=setInterval(()=>{const c=document.getElementById('liveChart');if(c&&ACQ.rec){c.innerHTML=liveChart(g);setStatus()}},150);
+}
+async function stopRec(save){
+  clearInterval(ACQ.timer);const R=ACQ.rec;ACQ.rec=null;
+  let next=-1;
+  if(R&&save&&R.data.length>3){
+    R.g.tests[R.slot]={data:R.data,hz:S.hz,speed:S.speed,date:new Date().toISOString(),source:ACQ.src};
+    saveState();beep();
+    next=R.g.tests.findIndex((t,i)=>!t&&i>R.slot);if(next<0)next=R.g.tests.findIndex(t=>!t);
+    if(next>=0)activeSlot=next;
+  }
+  if(R&&save&&R.data.length>3&&ACQ.series){
+    if(next>=0&&R.g===G()){renderSide();if(tab==='acq')renderMain();setTimeout(()=>{if(ACQ.series&&tab==='acq')startRec(R.g)},700);return}
+    ACQ.series=false;
+    if(next<0&&R.g===G()){beep(2);tab='res';render();return}
+  }
+  if(!save)ACQ.series=false;
+  if(tab==='acq'){renderSide();renderMain()}
+}
+function beep(n=1){try{const c=new (window.AudioContext||window.webkitAudioContext)();for(let i=0;i<n;i++){const o=c.createOscillator(),gn=c.createGain();o.frequency.value=n>1?1320:880;o.connect(gn);gn.connect(c.destination);gn.gain.value=.08;o.start(c.currentTime+i*.22);o.stop(c.currentTime+i*.22+.15)}}catch(e){}}
+async function connectDrv(g,silent){
+  try{ACQ.drv=ACQ.src==='usb'?new ToriemonUSB():ACQ.src==='serial'?new SerialGauge():new Simulator(g);
+    await ACQ.drv.connect(v=>onSample(v),silent);renderSide();if(tab==='acq')renderMain();return true;
+  }catch(e){ACQ.drv=null;if(!silent&&!(e&&e.name==='NotFoundError'))alert('Connexion impossible : '+(e.message||e));if(tab==='acq')renderMain();return false}
+}
+document.addEventListener('keydown',e=>{
+  if(tab!=='acq'||e.code!=='Space'||/INPUT|TEXTAREA|SELECT|BUTTON/.test(document.activeElement?.tagName))return;
+  e.preventDefault();
+  if(ACQ.rec)stopRec(!ACQ.rec.armed);else if(ACQ.drv){ACQ.series=true;startRec(G())}
+});
+
+/* ---------- Pilotes d'acquisition ---------- */
+/* Dynamomètre USB « Toriemon » (FGUSB) : commandes vendeur, données en interruption, 9 octets dont 6 ASCII */
+class ToriemonUSB{
+  constructor(){this.rate=S.deviceHz;this.running=false}
+  async connect(cb,silent){
+    if(!('usb' in navigator))throw new Error('WebUSB indisponible : utilisez Chrome ou Edge.');
+    const known=await navigator.usb.getDevices();
+    if(silent&&known.length!==1)throw new Error('aucun appareil mémorisé');
+    this.dev=known.length===1?known[0]:await navigator.usb.requestDevice({filters:[]});
+    await this.dev.open();
+    if(!this.dev.configuration)await this.dev.selectConfiguration(1);
+    let ifc=null,ep=null;
+    for(const i of this.dev.configuration.interfaces){for(const alt of i.alternates){const e=alt.endpoints.find(e=>e.direction==='in'&&e.type==='interrupt');if(e){ifc=i;ep=e;break}}if(ep)break}
+    if(!ep)throw new Error("Aucune voie de données trouvée sur ce périphérique. Est-ce bien le dynamomètre ?");
+    await this.dev.claimInterface(ifc.interfaceNumber);
+    this.ep=ep;this.cb=cb;
+    await this.ctrl(0x21,1); // démarrage flux continu
+    this.running=true;this.loop();
+  }
+  ctrl(request,value){return this.dev.controlTransferOut({requestType:'vendor',recipient:'device',request,value,index:0})}
+  async loop(){
+    while(this.running){
+      try{
+        const r=await this.dev.transferIn(this.ep.endpointNumber,Math.max(9,this.ep.packetSize||9));
+        if(r.status==='stall'){await this.dev.clearHalt('in',this.ep.endpointNumber);continue}
+        const b=new Uint8Array(r.data.buffer);
+        for(let o=0;o+6<=b.length;o+=9){
+          const s=String.fromCharCode(...b.slice(o,o+6)).replace(/[^\d.+\-]/g,'');
+          const v=parseFloat(s);if(Number.isFinite(v))this.cb(v);
+        }
+      }catch(e){if(this.running){this.running=false;alert('Liaison USB interrompue : '+(e.message||e))}}
+    }
+  }
+  async tare(){await this.ctrl(0x20,0)}
+  async disconnect(){this.running=false;try{await this.ctrl(0x21,0)}catch(e){}try{await this.dev.close()}catch(e){}}
+}
+/* Port série : lit une valeur numérique par ligne (sorties RS-232 des dynamomètres en mode continu) */
+class SerialGauge{
+  constructor(){this.rate=null;this.running=false;this.times=[]}
+  async connect(cb){
+    if(!('serial' in navigator))throw new Error('Web Serial indisponible : utilisez Chrome ou Edge.');
+    this.port=await navigator.serial.requestPort();
+    await this.port.open({baudRate:+S.baud||9600});
+    this.cb=cb;this.running=true;this.loop();
+  }
+  async loop(){
+    const dec=new TextDecoderStream();this.closed=this.port.readable.pipeTo(dec.writable).catch(()=>{});
+    this.reader=dec.readable.getReader();let buf='';
+    while(this.running){
+      const {value,done}=await this.reader.read().catch(()=>({done:true}));if(done)break;
+      buf+=value;let i;
+      while((i=buf.search(/[\r\n]/))>=0){const line=buf.slice(0,i);buf=buf.slice(i+1);
+        const m=line.match(/[-+]?\d+(?:[.,]\d+)?/);if(m){const v=parseFloat(m[0].replace(',','.'));
+          const now=performance.now();this.times.push(now);if(this.times.length>50)this.times.shift();
+          if(this.times.length>10)this.rate=1000*(this.times.length-1)/(now-this.times[0]);
+          this.cb(v)}}
+    }
+  }
+  async tare(){const w=this.port.writable.getWriter();await w.write(new TextEncoder().encode('Z\r'));w.releaseLock()}
+  async disconnect(){this.running=false;try{await this.reader.cancel()}catch(e){}try{await this.closed}catch(e){}try{await this.port.close()}catch(e){}}
+}
+/* Simulateur : courbe de pelage réaliste pour essayer l'application sans banc */
+class Simulator{
+  constructor(g){this.rate=100;this.g=g;this.t=0;this.offset=0}
+  async connect(cb){this.cb=cb;this.newCurve();this.iv=setInterval(()=>{this.t+=0.01;cb(this.val())},10)}
+  newCurve(){const W=widthRef(this.g)||8;this.t0=0.8+Math.random();this.dur=W/(S.speed/60)*(1+Math.random()*.4);this.level=3+Math.random()*2;this.t=0}
+  val(){
+    const t=this.t,n=(Math.random()-.5)*0.8;let f;
+    if(!ACQ.rec)f=0.05+Math.random()*.04;
+    else if(t<this.t0)f=0.04+Math.random()*.04;
+    else if(t<this.t0+0.6)f=0.12+(t-this.t0)/0.6*(this.level-0.12)+n*((t-this.t0)/0.6);
+    else if(t<this.t0+this.dur)f=this.level+n+Math.sin(t*9)*.4;
+    else if(t<this.t0+this.dur+0.3)f=Math.max(0.05,this.level*(1-(t-this.t0-this.dur)/0.3));
+    else f=0.05+Math.random()*.03;
+    return Math.max(0,f-this.offset);
+  }
+  async tare(){this.offset=0}
+  async disconnect(){clearInterval(this.iv)}
+}
+
+/* ---------- 3. Résultats ---------- */
+function viewRes(g){
+  const R=groupResults(g);
+  if(!R.complete)return `<div class="empty">Aucun test enregistré pour cette soudeuse.<br><br><button class="primary" data-go="acq">Aller à l'acquisition</button></div>`;
+  const W=widthRef(g);
+  return `<div class="stack">
+  <div class="grid g4">
+    <div class="kpi"><span>Largeur moyenne retenue</span><b class="${R.okWidth?'ok':'ko'}">${fmt(R.meanW,1)} mm</b><span>${R.manual?'saisie manuelle':'mini '+fmt(R.minW,1)+' mm · exigé ≥ '+fmt(S.minWidth,0)+' mm'}</span></div>
+    <div class="kpi"><span>Force maximale (tests)</span><b class="${R.okForce?'ok':'ko'}">${fmt(Math.min(...R.done.map(r=>r.max)))} – ${fmt(Math.max(...R.done.map(r=>r.max)))} N</b><span>exigé ≥ ${fmt(minForceFor(g),1)} N/15 mm</span></div>
+    <div class="kpi"><span>Écart de température</span><b class="${R.okTemp?'ok':'ko'}">${Number.isFinite(R.tempDev)?fmt(R.tempDev,1)+' °C':'–'}</b><span>exigé ≤ ${S.maxTempDev} °C</span></div>
+    <div class="kpi"><span>Résultat global</span><b class="${R.ok?'ok':'ko'}">${R.ok?'Vérification réussie':'Non conforme'}</b><span>${[!R.okWidth&&'largeur',!R.okForce&&'force',!R.okTemp&&'température',!R.okDefects&&'défauts'].filter(Boolean).join(', ')||'tous critères OK'}</span></div>
+  </div>
+  <div class="card"><h3>Tracés — ${esc(groupTitle(g))}</h3><div class="chart">${chartSVG({series:testSeries(g),minLine:minForceFor(g)})}</div></div>
+  <div class="card"><h3>Détail par test</h3>
+  <table class="t"><tr><th>Test</th><th>Force max (N/15 mm)</th><th>Force moyenne (N/15 mm)<br><span style="font-weight:400">zone rognée ${S.trimPct} % / ${S.trimPct} %</span></th><th>Continuité de la soudure</th><th>Largeur calculée (mm)</th><th>Largeur ancienne méthode Excel (mm)</th><th>Longueur pelée (mm)</th><th>Force mini</th></tr>
+  ${R.res.map((r,i)=>r?`<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${COLORS[i%COLORS.length]};margin-right:6px"></span>Test ${i+1}</td><td>${fmt(r.max)}</td><td>${fmt(r.mean)}</td><td>${fmt(r.frac*100,0)} %</td><td><b>${fmt(r.widthCont,1)}</b></td><td class="muted">${fmt(r.widthExcel,1)}</td><td>${fmt(r.peelMm,1)}</td><td class="${r.okForce?'ok':'ko'}">${r.okForce?'OK':'n. OK'}</td></tr>`:'').join('')}
+  </table>
+  <p class="small muted" style="margin:10px 0 0">Largeur calculée = largeur mesurée (${fmt(W,1)} mm) × part de la zone de pelage où la force reste ≥ ${fmt(minForceFor(g),1)} N. Une soudure continue donne donc la largeur réellement mesurée ; un canal ou une zone non soudée la réduit.
+  L'ancienne méthode Excel divisait par tous les points au-dessus de ${fmt(S.noise,1)} N (montée et bruit compris), d'où des largeurs sous-estimées. Elle n'est affichée que pour comparaison.</p>
+  </div>
+  <div class="card"><h3>Largeur retenue pour le rapport</h3>
+   <div class="row" style="align-items:flex-end"><label class="f" style="width:240px"><span>Forcer une valeur (mm) — laisser vide = calcul automatique</span><input id="manW" value="${esc(g.largManuelle)}" placeholder="${fmt(R.done.length?avg(R.done.map(r=>r.width)):NaN,1)}"></label>
+   <span class="small muted">Méthode active : ${S.widthMethod==='excel'?'ancienne méthode Excel':'continuité sur la zone de pelage (recommandée)'} — modifiable dans Paramètres.</span></div></div>
+  <div class="row"><button data-csv>Exporter les données brutes (CSV)</button><button class="primary big" data-go="rep">Voir le rapport →</button></div>
+  </div>`;
+}
+function bindRes(g){
+  document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{tab=b.dataset.go;renderMain()});
+  const m=document.getElementById('manW');if(m)m.onchange=()=>{g.largManuelle=m.value;saveState();render()};
+  const c=document.querySelector('[data-csv]');if(c)c.onclick=()=>exportCSV(g);
+}
+function exportCSV(g){
+  const n=Math.max(...g.tests.map(t=>t?t.data.length:0));
+  let s='Point;Deplacement (mm);'+g.tests.map((t,i)=>'Test '+(i+1)+' (N)').join(';')+'\n';
+  const step=S.speed/60/S.hz;
+  for(let i=0;i<n;i++)s+=(i+1)+';'+fmt(i*step,3).replace(/\s/g,'')+';'+g.tests.map(t=>t&&t.data[i]!==undefined?String(t.data[i]).replace('.',','):'').join(';')+'\n';
+  download(new Blob(['\ufeff'+s],{type:'text/csv'}),fileBase(g)+'.csv');
+}
+function fileBase(g){return ('Tests dynamometriques '+[g.appareil,g.serie&&'SN'+g.serie,D.client,g.materiau].filter(Boolean).join(' ')).replace(/[\\/:*?"<>|]/g,'-')}
+function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
+
+/* ---------- 4. Rapport ---------- */
+function reportHTML(g){
+  const R=groupResults(g), imp=g.type==='impulsion', W=num(g.largTheo);
+  const yn=b=>b?'OUI':'NON', ok=b=>b?'OK':'n. OK';
+  const ins=S.instruments;
+  return `<div class="rep">
+  <div class="ver">${esc(S.reportVersion)}</div>
+  <div class="rh"><div class="lab">${S.logo?`<img src="${S.logo}" alt="">`:''}${esc([S.labName,S.labAddress].filter(Boolean).join('\n'))}</div>
+    <div class="client">${esc([D.client,D.clientAddress].filter(Boolean).join('\n'))||'&nbsp;'}</div></div>
+  <h2>Rapport test dynamométrique soudeuse / Requalification de performance</h2>
+  <table>
+   <tr><td style="width:50%">Appareil:</td><td colspan="2">${esc(g.appareil)}</td></tr>
+   <tr><td>Numéro de série:</td><td colspan="2">${esc(g.serie)}</td></tr>
+   <tr><td>Matériaux:</td><td>${esc(g.fabricant)}</td><td>${esc(g.materiau)}</td></tr>
+   <tr><td>État:</td><td colspan="2">${g.humide?'humide':'trocken / droog / dry / sec'}</td></tr>
+   <tr><td>matériaux stérilisé:</td><td colspan="2">${yn(g.sterilise)}</td></tr>
+  </table>
+  <table style="margin-top:3mm">
+   <tr><th style="text-align:left;font-weight:700">Paramètres de soudage</th><th>valeur prescrite</th><th>mesure externe</th><th></th></tr>
+   <tr><td style="width:40%">Température:</td><td class="c">${fmtN(g.tempSet)}</td><td class="c">${fmtN(g.tempMes)}</td><td class="c">[ °C ]</td></tr>
+   <tr><td>Force de serrage:</td><td class="c">${fmtN(g.forceSet)}</td><td class="c">${fmtN(g.forceMes)}</td><td class="c">[ N ]</td></tr>
+   <tr><td>${imp?'Temps des scellage:':'Vitesse'}</td><td class="c">${fmtN(g.vitSet)}</td><td class="c">${fmtN(g.vitMes)}</td><td class="c">${imp?'[sec]':'[ m/min ]'}</td></tr>
+   <tr><td>Largeur théorique de la bande de scellage:</td><td class="c">${fmtN(g.largTheo)}</td><td class="c">${fmtN(g.largMes)}</td><td class="c">[ mm ]</td></tr>
+  </table>
+  <h3>Résultats selon DIN 58953-7 et EN 868-5:</h3>
+  <table class="crit">
+   <tr><td>EN 868-5:2019-03 et DIN 58953-7: largeur moyenne minimale de la bande de scellage &gt;6 mm</td><td class="c" style="width:12%">${fmt(R.meanW,1)}</td><td class="c" style="width:12%">${ok(R.okWidth)}</td></tr>
+   <tr><td>EN 868-5:2019-03 et DIN 58953-7: déviation de la température  &lt; ±5°C</td><td class="c">${R.okTemp?'Oui':'Non'}</td><td class="c">${ok(R.okTemp)}</td></tr>
+   <tr><td>EN 868-5:2019-03 et DIN 58953-7: bande de scellage sans défaut</td><td class="c">${R.okDefects?'Oui':'Non'}</td><td class="c">${ok(R.okDefects)}</td></tr>
+  </table>
+  <h3>Résultats de la vérification selon EN 868-5: Mars 2019</h3>
+  <div class="chartbox">${chartSVG({series:testSeries(g),minLine:minForceFor(g),w:900,h:215,report:true})}</div>
+  <table style="margin-top:2mm">
+   <tr><th></th>${g.tests.map((t,i)=>`<th style="font-weight:700">Test ${i+1}</th>`).join('')}</tr>
+   <tr><td style="width:36%">Résistance maximale du joint de soudage (N/15mm):</td>${R.res.map(r=>`<td class="c">${r?fmt(r.max):''}</td>`).join('')}</tr>
+   <tr><td>Résistance moyenne du joint de soudage (N/15mm):</td>${R.res.map(r=>`<td class="c">${r?fmt(r.mean):''}</td>`).join('')}</tr>
+   <tr><td>EN 868-5:2019-03: Résistance min. ${g.tyvek?'1.2':'1.5'} N pour 15mm de largeur de l'échantillon (état sec)</td>${R.res.map(r=>`<td class="c">${r?ok(r.okForce):'n.a.'}</td>`).join('')}</tr>
+  </table>
+  <table style="margin-top:3mm">
+   <tr><td style="width:36%">Nombre de brins défilés plus grands que 10mm:</td><td class="c">${(num(g.fibres)||0)?num(g.fibres):'non'}</td><td rowspan="2" class="c">EN 868-5:2019-03<br>pas d'irrégularités<br>ou de brins défilés &gt;10mm</td><td rowspan="2" class="c" style="width:12%">${ok(((num(g.fibres)||0)+(num(g.irreg)||0))===0)}</td></tr>
+   <tr><td>Nombre de irrégularités dans la bande de scellage:</td><td class="c">${(num(g.irreg)||0)?num(g.irreg):'non'}</td></tr>
+  </table>
+  <div class="cert">Ce certificat confirme que la soudeuse et/ou les bandes de scellage, qui sont fabriqués avec le matériau d'emballage cité, ont été vérifiés selon les chapitres nommés de EN 868-5:2019-03 et DIN 58953-7:2010-05. Les résultats sont nommés dans les tableaux en haut. (OK= arrivé avec succès, n.OK= échoué, n.a.= pas applicable) Les appareils de mesure, qui ont été utilisés, sont calibrés chaque année. Nous vous recommandons une validation par an.</div>
+  <table style="margin-top:4mm">
+   <tr><th style="text-align:left;font-weight:700">Appareils de mesure utilisés</th>${Object.values(ins).map(x=>`<th>${esc(x.label)}</th>`).join('')}</tr>
+   <tr><td>Numéro de série de l'appareil:</td>${Object.keys(ins).map(k=>`<td class="c">${esc(eqOf(g,k).serial)}</td>`).join('')}</tr>
+   <tr><td>prochaine calibration:</td>${Object.keys(ins).map(k=>`<td class="c">${esc(eqOf(g,k).cal)}</td>`).join('')}</tr>
+  </table>
+  <div class="small c" style="font-size:7.5pt">Toutes les mesures et les entrées ci-dessus sont valables au moment de la vérification!</div>
+  <div class="total"><b>Résultat total:</b><b>${R.ok?'vérification réussie':'Vérification échoué'}</b>
+   <span>Date:</span><span>${esc(g.date)}</span><span>Vérificateur:</span><span>${esc(g.verificateur)}</span><span>Signature:</span><span style="border-bottom:1px solid #000;min-height:7mm;max-width:90mm">${signHTML('max-height:11mm;vertical-align:bottom')}</span></div>
+  <div class="foot">${esc(fileBase(g))}</div>
+  </div>`;
+}
+
+const EQK=[['force','Dynamomètre (force de scellage)'],['temp','Thermocouple'],['press','Capteur de pression'],['speed','Tachymètre (vitesse)']];
+function eqOf(g,k){const e=g.eq&&g.eq[k];if(!e||!e.serial)return {serial:'',cal:''};const cur=(S.park[k]||[]).find(x=>x.serial===e.serial);return cur||e}
+function interChoices(g){
+  const key=String(g.serie||'').trim();if(!key)return [];
+  const list=[...(S.interHistory[key]||[])];
+  D.groups.forEach(o=>{if(o!==g&&o.interLinked&&o.interRef&&String(o.serie).trim()===key&&!list.some(x=>x.ref===o.interRef))list.push({ref:o.interRef,type:o.interType,date:o.interDate,url:o.interUrl,eq:o.eq})});
+  return list;
+}
+function rememberInter(g){
+  const key=String(g.serie||'').trim();if(!key||!g.interLinked||!g.interRef)return;
+  const l=S.interHistory[key]=(S.interHistory[key]||[]).filter(x=>x.ref!==g.interRef);
+  l.unshift({ref:g.interRef,type:g.interType,date:g.interDate,url:g.interUrl,eq:structuredClone(g.eq||{})});l.length=Math.min(l.length,20);saveSettings();
+}
+function anyReport(g){return S.repStyle==='vis'?visualHTML(g):reportHTML(g)}
+function visualHTML(g){
+  const R=groupResults(g),imp=g.type==='impulsion',thr=minForceFor(g),ok=b=>`<span class="chip ${b?'ok':'ko'}">${b?'OK':'n.OK'}</span>`;
+  const maxs=R.done.map(r=>r.max),scale=Math.max(6,...maxs)*1.1;
+  const ins=S.instruments;
+  const crit=[
+    ['EN 868-5:2019-03 et DIN 58953-7: largeur moyenne minimale de la bande de scellage >6 mm',fmt(R.meanW,1)+' mm',R.okWidth],
+    ['EN 868-5:2019-03 et DIN 58953-7: déviation de la température  < ±5°C',R.okTemp?'Oui':'Non',R.okTemp],
+    ['EN 868-5:2019-03 et DIN 58953-7: bande de scellage sans défaut',R.okDefects?'Oui':'Non',R.okDefects],
+    [`EN 868-5:2019-03: Résistance min. ${g.tyvek?'1.2':'1.5'} N pour 15mm de largeur de l'échantillon (état sec)`,R.complete?fmt(Math.min(...maxs))+' N mini':'–',R.okForce],
+    ["EN 868-5:2019-03 pas d'irrégularités ou de brins défilés >10mm",((num(g.fibres)||0)+(num(g.irreg)||0))?'Oui':'non',((num(g.fibres)||0)+(num(g.irreg)||0))===0]];
+  return `<div class="vr">
+  <div class="top"><div>${S.logo?`<img src="${S.logo}" alt="">`:''}<div class="lab">${esc([S.labName,S.labAddress].filter(Boolean).join('\n'))}</div></div>
+   <div class="tt"><b>Rapport de test dynamométrique</b><span>Requalification de performance de la soudeuse · EN 868-5 / DIN 58953-7</span><br><span>Test du ${esc(g.date)}${g.verificateur?' · '+esc(g.verificateur):''}</span></div></div>
+  <div class="hero ${R.ok?'ok':'ko'}"><div class="ic">${R.ok?'✔':'✖'}</div><div><b>${R.ok?'SOUDEUSE CONFORME':'SOUDEUSE NON CONFORME'}</b>Résultat total : ${R.ok?'vérification réussie':'Vérification échoué'}</div>
+   <div class="cl"><b>${esc(D.client)}</b>${esc(D.clientAddress)}</div></div>
+  <div class="cards">
+   <div class="cardv"><h4>Soudeuse</h4><div class="kv"><span>Appareil</span><b>${esc(g.appareil)}</b><span>N° de série</span><b>${esc(g.serie)}</b><span>Type</span><span style="color:inherit">${imp?'Soudeuse à impulsion':'Soudeuse à défilement'}</span>${D.clientCode?`<span>Code client</span><span style="color:inherit">${esc(D.clientCode)}</span>`:''}</div></div>
+   <div class="cardv"><h4>Matériau testé</h4><div class="kv"><span>Matériaux</span><b>${esc([g.fabricant,g.materiau].filter(Boolean).join(' · '))}</b>${g.lot?`<span>LOT</span><span style="color:inherit">${esc(g.lot)}</span>`:''}<span>État</span><span style="color:inherit">${g.humide?'humide':'sec'}</span><span>Stérilisé</span><span style="color:inherit">${g.sterilise?'Oui':'Non'}</span></div></div>
+  </div>
+  <div class="kpis">
+   <div class="kp ${R.okWidth?'ok':'ko'}"><span>Largeur de soudure</span><b>${fmt(R.meanW,1)} mm</b><span>exigé > 6 mm</span></div>
+   <div class="kp ${R.okForce?'ok':'ko'}"><span>Résistance max. (plus faible)</span><b>${R.complete?fmt(Math.min(...maxs)):'–'} N</b><span>exigé ≥ ${g.tyvek?'1.2':'1.5'} N/15mm</span></div>
+   <div class="kp"><span>Résistance moyenne</span><b>${R.complete?fmt(avg(R.done.map(r=>r.mean))):'–'} N</b><span>moyenne des ${R.done.length} tests</span></div>
+   <div class="kp ${R.okTemp?'ok':'ko'}"><span>Écart de température</span><b>${Number.isFinite(R.tempDev)?fmt(R.tempDev,1):'–'} °C</b><span>exigé < ±5°C</span></div>
+  </div>
+  <div style="display:grid;grid-template-columns:1.55fr 1fr;gap:4mm">
+   <div><h5>Courbes de pelage</h5>${chartSVG({series:testSeries(g),minLine:thr,w:620,h:300})}</div>
+   <div><h5>Résultats par échantillon</h5><table><tr><th>Test</th><th>Max</th><th>Moy.</th><th></th><th></th></tr>
+    ${R.res.map((r,i)=>`<tr><td><span style="display:inline-block;width:2.5mm;height:2.5mm;border-radius:.6mm;background:${COLORS[i%COLORS.length]};margin-right:1.5mm"></span>${i+1}</td><td>${r?fmt(r.max):''}</td><td>${r?fmt(r.mean):''}</td>
+     <td style="width:28mm">${r?`<div class="bar"><i style="width:${Math.min(100,r.max/scale*100)}%;background:${COLORS[i%COLORS.length]}"></i><em style="left:${thr/scale*100}%"></em></div>`:''}</td><td>${r?ok(r.okForce):'<span class="chip na">n.a.</span>'}</td></tr>`).join('')}
+    </table>
+    <h5>Paramètres de soudage</h5><table><tr><th></th><th>prescrit</th><th>mesuré</th></tr>
+     <tr><td>Température</td><td>${fmtN(g.tempSet)} °C</td><td>${fmtN(g.tempMes)} °C</td></tr>
+     <tr><td>Force de serrage</td><td>${fmtN(g.forceSet)} N</td><td>${fmtN(g.forceMes)} N</td></tr>
+     <tr><td>${imp?'Temps de scellage':'Vitesse'}</td><td>${fmtN(g.vitSet)} ${imp?'s':'m/min'}</td><td>${fmtN(g.vitMes)} ${imp?'s':'m/min'}</td></tr>
+     <tr><td>Largeur de soudure</td><td>${fmtN(g.largTheo)} mm</td><td>${fmtN(g.largMes)} mm</td></tr></table>
+   </div></div>
+  <h5>Résultats selon DIN 58953-7 et EN 868-5</h5>
+  <table class="wrap">${crit.map(c=>`<tr><td>${esc(c[0])}</td><td style="white-space:nowrap">${c[1]}</td><td style="width:14mm">${ok(c[2])}</td></tr>`).join('')}</table>
+  ${g.interLinked&&(g.interRef||g.interUrl)?`<div class="inter"><b style="color:#1f5fbf">🔧 Rapport d'intervention (${esc(g.interType||'')}) associé</b><span>${g.interRef?'N° '+esc(g.interRef):''}${g.interDate?' du '+esc(g.interDate):''}</span>${g.interUrl?`<a href="${esc(g.interUrl)}">${esc(g.interUrl)}</a>`:''}</div>`:''}
+  <table style="margin-top:3mm"><tr><th>Appareils de mesure utilisés</th>${Object.values(ins).map(x=>`<th>${esc(x.label)}</th>`).join('')}</tr>
+   <tr><td>Numéro de série de l'appareil:</td>${Object.keys(ins).map(k=>`<td>${esc(eqOf(g,k).serial)}</td>`).join('')}</tr>
+   <tr><td>prochaine calibration:</td>${Object.keys(ins).map(k=>`<td>${esc(eqOf(g,k).cal)}</td>`).join('')}</tr></table>
+  <div class="legal">Ce certificat confirme que la soudeuse et/ou les bandes de scellage, qui sont fabriqués avec le matériau d'emballage cité, ont été vérifiés selon les chapitres nommés de EN 868-5:2019-03 et DIN 58953-7:2010-05. Les résultats sont nommés dans les tableaux en haut. (OK= arrivé avec succès, n.OK= échoué, n.a.= pas applicable) Les appareils de mesure, qui ont été utilisés, sont calibrés chaque année. Nous vous recommandons une validation par an.<br>Toutes les mesures et les entrées ci-dessus sont valables au moment de la vérification!</div>
+  <div class="sign"><div>Date:<b>${esc(g.date)}</b></div><div>Vérificateur:<b>${esc(g.verificateur)}</b></div><div>Signature:<b>${signHTML('max-height:13mm;display:block')||'&nbsp;'}</b></div></div>
+  </div>`;
+}
+function viewRep(g){
+  const R=groupResults(g);
+  return `<div class="stack"><div class="row"><div class="tabs" style="margin:0;border:none">
+     <button data-style="reg" class="${S.repStyle!=='vis'?'on':''}">Rapport réglementaire (format actuel)</button>
+     <button data-style="vis" class="${S.repStyle==='vis'?'on':''}">Rapport visuel (nouveau)</button></div></div>
+   <div class="row"><button class="primary big" data-print="one">Imprimer / enregistrer en PDF</button><button data-print="all">Imprimer les rapports de toutes les soudeuses</button>
+   <span class="small muted">Dans la fenêtre d'impression, choisissez « Enregistrer au format PDF ».</span></div>
+   ${!R.complete?'<div class="note">Aucun test enregistré : le rapport est incomplet.</div>':''}
+   ${!S.labName&&!S.logo?'<div class="info">Astuce : ajoutez votre logo, vos coordonnées et votre parc d\'appareils de mesure dans <a href="#" data-set>Paramètres</a>, ils apparaîtront sur tous les rapports.</div>':''}
+   <div style="background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 0;overflow:auto">${anyReport(g)}</div></div>`;
+}
+function bindRep(g){
+  document.querySelectorAll('[data-print]').forEach(b=>b.onclick=()=>printReports(b.dataset.print==='all'?D.groups:[g]));
+  document.querySelectorAll('[data-style]').forEach(b=>b.onclick=()=>{S.repStyle=b.dataset.style;saveSettings();renderMain()});
+  const s=document.querySelector('[data-set]');if(s)s.onclick=e=>{e.preventDefault();openSettings('lab')};
+}
+function printReports(groups){
+  document.getElementById('print-area').innerHTML=groups.map(anyReport).join('');
+  const old=document.title;document.title=groups.length===1?fileBase(groups[0]):'Tests dynamometriques '+(D.client||'');
+  setTimeout(()=>{window.print();document.title=old},50);
+}
+
+/* ---------- Vue d'ensemble ---------- */
+function viewAll(){
+  if(!D.groups.length)return `<div class="empty">Aucune soudeuse.</div>`;
+  return `<div class="stack"><div class="row"><h2 style="font-size:18px;margin-right:auto">Vue d'ensemble — ${esc(D.client||'dossier')}</h2><button data-print="all" class="primary">Imprimer tous les rapports</button></div>
+  <div class="card"><table class="t"><tr><th>Soudeuse / échantillon</th><th>Tests</th><th>Force max mini</th><th>Force moy. (moyenne)</th><th>Largeur retenue</th><th>Écart T°</th><th>Résultat</th></tr>
+  ${D.groups.map((g,i)=>{const R=groupResults(g);return `<tr><td><a href="#" data-open="${g.id}">${esc(groupTitle(g,i))}</a></td><td>${R.done.length}/${g.tests.length}</td>
+   <td>${R.complete?fmt(Math.min(...R.done.map(r=>r.max))):'–'}</td><td>${R.complete?fmt(avg(R.done.map(r=>r.mean))):'–'}</td><td>${fmt(R.meanW,1)} mm</td><td>${Number.isFinite(R.tempDev)?fmt(R.tempDev,1)+' °C':'–'}</td>
+   <td>${!R.complete?'<span class="badge">incomplet</span>':R.ok?'<span class="badge ok">OK</span>':'<span class="badge ko">n. OK</span>'}</td></tr>`}).join('')}</table></div>
+  <div class="overview">${D.groups.map((g,i)=>`<div class="card"><h3>${esc(groupTitle(g,i))}</h3><div class="chart">${chartSVG({series:testSeries(g),minLine:minForceFor(g),w:600,h:280})}</div></div>`).join('')}</div></div>`;
+}
+function bindAll(){
+  document.querySelectorAll('[data-open]').forEach(a=>a.onclick=e=>{e.preventDefault();selId=a.dataset.open;tab='res';render()});
+  document.querySelectorAll('[data-print]').forEach(b=>b.onclick=()=>printReports(D.groups));
+}
+
+/* =========================================================
+   Paramètres
+   ========================================================= */
+function openSettings(focus){
+  const b=document.getElementById('settingsBody');
+  const i=S.instruments;
+  b.innerHTML=`<div class="stack">
+  <div class="card" id="set-lab"><h3>Votre société (en-tête du rapport)</h3><div class="grid g2">
+    <label class="f"><span>Nom</span><input data-s="labName" value="${esc(S.labName)}"></label>
+    <label class="f"><span>Mention en haut à droite</span><input data-s="reportVersion" value="${esc(S.reportVersion)}"></label>
+    <label class="f"><span>Adresse / coordonnées</span><textarea data-s="labAddress" rows="3">${esc(S.labAddress)}</textarea></label>
+    <label class="f"><span>Logo (image)</span><input type="file" id="logoF" accept="image/*">${S.logo?`<span class="row"><img src="${S.logo}" style="max-height:40px"><button id="logoDel" class="small danger">Retirer</button></span>`:''}</label>
+  </div></div>
+  <div class="card"><h3>Clients et facturation (GMAO)</h3><div class="grid g3">
+    <label class="f"><span>Code article du forfait</span><input data-s="forfaitCode" value="${esc(S.forfaitCode)}" placeholder="code dans votre GMAO"></label>
+    <label class="f" style="grid-column:span 2"><span>Libellé de facturation</span><input data-s="forfaitLabel" value="${esc(S.forfaitLabel)}"></label></div>
+    <div class="row" style="margin-top:12px"><span>${S.clients.length} client(s) en liste.</span><button id="cliImp">Importer une liste de clients (CSV export GMAO)…</button>${S.clients.length?'<button id="cliClr" class="danger small">Vider la liste</button>':''}<input type="file" id="cliFile" accept=".csv,.txt" hidden></div>
+    <p class="small muted" style="margin:6px 0 0">Colonnes reconnues : nom / raison sociale, adresse, ville, code postal, code client. Les clients s'ajoutent aussi un par un depuis la barre de gauche.</p></div>
+  <div class="card"><h3>Validation et dossier partagé</h3>
+    <div class="row"><button id="shDir">Choisir le dossier partagé (Drive)…</button><span class="small muted" id="shName"></span></div>
+    <p class="small muted" style="margin:6px 0 10px">Choisissez un dossier synchronisé (Google Drive pour ordinateur, OneDrive, Dropbox). L'application y crée « En attente de signature » et « Valides ».</p>
+    <b class="small">Signataires habilités</b>
+    <table class="t">${S.signers.map((x,i)=>`<tr><td><input data-sg="${i}" value="${esc(x.name)}"></td><td>${x.img?`<img src="${x.img}" style="height:30px">`:'<span class="muted small">signature enregistrée à la première signature</span>'}</td><td><button class="small danger" data-sgdel="${i}">✕</button></td></tr>`).join('')}</table>
+    <button class="small" id="sgAdd" style="margin-top:6px">＋ Ajouter un signataire</button></div>
+  <div class="card" id="set-park"><h3>Parc d'appareils de mesure</h3>
+   ${EQK.map(([k,lab])=>`<div style="margin-bottom:12px"><div class="row" style="justify-content:space-between"><b>${lab}</b><span class="small muted">libellé sur le rapport : « ${esc(S.instruments[k].label)} »</span></div>
+    <table class="t"><tr><th style="text-align:left">Désignation</th><th style="text-align:left">N° de série</th><th style="text-align:left">Prochaine calibration</th><th></th></tr>
+    ${(S.park[k]||[]).map((x,i)=>`<tr><td><input data-pk="${k}.${i}.name" value="${esc(x.name)}"></td><td><input data-pk="${k}.${i}.serial" value="${esc(x.serial)}"></td><td><input data-pk="${k}.${i}.cal" value="${esc(x.cal)}" placeholder="jj/mm/aaaa"></td><td><button class="small danger" data-pkdel="${k}.${i}">✕</button></td></tr>`).join('')}
+    </table><button class="small" data-pkadd="${k}" style="margin-top:6px">＋ Ajouter</button></div>`).join('')}
+  </div>
+  <div class="card"><h3>Critères et calculs</h3><div class="grid g3">
+    <label class="f"><span>Force mini (N/15 mm)</span><input data-s="minForce" data-n value="${S.minForce}"></label>
+    <label class="f"><span>Force mini Tyvek (N/15 mm)</span><input data-s="tyvekMinForce" data-n value="${S.tyvekMinForce}"></label>
+    <label class="f"><span>Largeur mini (mm)</span><input data-s="minWidth" data-n value="${S.minWidth}"></label>
+    <label class="f"><span>Écart de température maxi (°C)</span><input data-s="maxTempDev" data-n value="${S.maxTempDev}"></label>
+    <label class="f"><span>Rognage pour la force moyenne (% début et % fin)</span><input data-s="trimPct" data-n value="${S.trimPct}"></label>
+    <label class="f"><span>Méthode de largeur</span><select data-s="widthMethod"><option value="continuite" ${S.widthMethod==='continuite'?'selected':''}>Continuité sur la zone de pelage (recommandée)</option><option value="excel" ${S.widthMethod==='excel'?'selected':''}>Ancienne méthode Excel</option></select></label>
+  </div></div>
+  <div class="card" id="set-conn"><h3>Acquisition et connexion</h3><div class="grid g3">
+    <label class="f"><span>Fréquence d'enregistrement (Hz)</span><select data-s="hz" data-n>${[10,20,50,100].map(v=>`<option ${S.hz==v?'selected':''}>${v}</option>`).join('')}</select></label>
+    <label class="f"><span>Déclenchement de l'enregistrement (N, 0 = immédiat)</span><input data-s="trigger" data-n value="${S.trigger}"></label>
+    <label class="f"><span>Nombre de points maxi par test</span><input data-s="nbPoints" data-n value="${S.nbPoints}"></label>
+    <label class="f"><span>Vitesse de traverse du banc (mm/min)</span><input data-s="speed" data-n value="${S.speed}"></label>
+    <label class="f"><span>Tests par soudeuse (nouvelles)</span><input data-s="nbTests" data-n value="${S.nbTests}"></label>
+    <label class="f"><span>Cadence du dynamomètre USB (Hz)</span><input data-s="deviceHz" data-n value="${S.deviceHz}"></label>
+    <label class="f"><span>Vitesse port série (bauds)</span><input data-s="baud" data-n value="${S.baud}"></label>
+  </div>
+  <label class="chk" style="margin-top:10px"><input type="checkbox" data-s="autoStop" ${S.autoStop?'checked':''}> Arrêt automatique 1,5 s après la rupture complète de la soudure</label>
+  <div class="info" style="margin-top:12px"><b>Connexion du dynamomètre USB</b><br>
+   • <b>Mac</b> : branchez le dynamomètre, ouvrez cette page dans Chrome ou Edge, cliquez « Connecter » et choisissez l'appareil.<br>
+   • <b>PC Windows</b> : le pilote du logiciel Toriemon réserve le dynamomètre. Pour que le navigateur y accède, installez une seule fois le pilote générique « WinUSB » avec l'outil gratuit <b>Zadig</b> (zadig.akeo.ie) : Options › List All Devices, sélectionnez le dynamomètre, choisissez WinUSB, « Replace Driver ». Toriemon/Excel ne pourra plus l'utiliser ensuite (réversible en réinstallant le pilote Toriemon).<br>
+   • Si le dynamomètre dispose d'une sortie RS-232 ou d'un câble USB-série, choisissez la source « Port série ».</div>
+  </div></div>`;
+  b.querySelectorAll('[data-s]').forEach(el=>el.addEventListener(el.type==='checkbox'||el.tagName==='SELECT'?'change':'input',()=>{
+    const k=el.dataset.s;S[k]=el.type==='checkbox'?el.checked:('n' in el.dataset?num(el.value):el.value);saveSettings();
+  }));
+  b.querySelectorAll('[data-pk]').forEach(el=>el.addEventListener('input',()=>{const [k,i,f]=el.dataset.pk.split('.');S.park[k][+i][f]=el.value;saveSettings()}));
+  b.querySelectorAll('[data-pkadd]').forEach(el=>el.onclick=()=>{const k=el.dataset.pkadd;(S.park[k]=S.park[k]||[]).push({name:'',serial:'',cal:''});saveSettings();openSettings('park')});
+  b.querySelectorAll('[data-pkdel]').forEach(el=>el.onclick=()=>{const [k,i]=el.dataset.pkdel.split('.');S.park[k].splice(+i,1);saveSettings();openSettings('park')});
+  b.querySelector('#shDir').onclick=async()=>{try{await kvSet('sharedDir',null);const h=await sharedDir(true);if(h)b.querySelector('#shName').textContent='Dossier : '+h.name}catch(e){}};
+  kvGet('sharedDir').then(h=>{if(h)b.querySelector('#shName').textContent='Dossier actuel : '+h.name}).catch(()=>{});
+  b.querySelectorAll('[data-sg]').forEach(el=>el.oninput=()=>{S.signers[+el.dataset.sg].name=el.value;saveSettings()});
+  b.querySelectorAll('[data-sgdel]').forEach(el=>el.onclick=()=>{S.signers.splice(+el.dataset.sgdel,1);saveSettings();openSettings()});
+  b.querySelector('#sgAdd').onclick=()=>{const n=prompt('Nom du signataire habilité :');if(n){S.signers.push({name:n.trim(),img:''});saveSettings();openSettings()}};
+  b.querySelector('#cliImp').onclick=()=>b.querySelector('#cliFile').click();
+  b.querySelector('#cliFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;const n=importClients(await f.text());alert(n+' client(s) ajouté(s).');openSettings()};
+  const cc=b.querySelector('#cliClr');if(cc)cc.onclick=()=>{if(confirm('Vider la liste des clients ?')){S.clients=[];saveSettings();openSettings()}};
+  b.querySelector('#logoF').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{S.logo=r.result;saveSettings();openSettings()};r.readAsDataURL(f)};
+  const ld=b.querySelector('#logoDel');if(ld)ld.onclick=()=>{S.logo='';saveSettings();openSettings()};
+  const dlg=document.getElementById('dlgSettings');if(!dlg.open)dlg.showModal();
+  if(focus)setTimeout(()=>document.getElementById('set-'+focus)?.scrollIntoView({behavior:'smooth'}),50);
+}
+document.querySelectorAll('#dlgSettings [data-close]').forEach(b=>b.onclick=()=>{document.getElementById('dlgSettings').close();render()});
+
+/* =========================================================
+   Fichiers : dossier JSON, import Excel (.xlsx) et CSV
+   ========================================================= */
+document.getElementById('btnNew').onclick=()=>{if(!confirm('Commencer un nouveau dossier ? Pensez à enregistrer le dossier actuel.'))return;D=newDossier();selId=D.groups[0].id;tab='param';saveState();render()};
+document.getElementById('btnSave').onclick=()=>download(new Blob([JSON.stringify(D)],{type:'application/json'}),dossierFileName());
+document.getElementById('btnOpen').onclick=()=>document.getElementById('fileOpen').click();
+document.getElementById('fileOpen').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!d.groups)throw 0;if(!confirmLeave())return;D=d;D.id=D.id||uid();D.status=D.status||'brouillon';D.history=D.history||[];selId=D.groups[0]?.id;tab='res';saveState();render()}catch(err){alert('Fichier de dossier invalide.')}e.target.value=''};
+document.getElementById('btnSettings').onclick=()=>openSettings();
+document.getElementById('btnGmao').onclick=()=>{
+  const H=['Code client','Client','Adresse','Date test','Appareil','N° série','Type','Fabricant matériau','Matériau','Nb tests','Largeur retenue (mm)','Force max mini (N/15mm)','Résultat','Vérificateur','Relié à une intervention','Type intervention','N° rapport intervention','Date intervention','Lien intervention','Code article','Libellé facturation','Quantité'];
+  const rows=D.groups.map(g=>{const R=groupResults(g);return [D.clientCode,D.client,D.clientAddress,g.date,g.appareil,g.serie,g.type==='impulsion'?'Impulsion':'Défilement',g.fabricant,g.materiau,R.done.length,fmt(R.meanW,1),R.complete?fmt(Math.min(...R.done.map(r=>r.max))):'',!R.complete?'Incomplet':R.ok?'Conforme':'Non conforme',g.verificateur,g.interLinked?'Oui':'Non',g.interLinked?g.interType:'',g.interLinked?g.interRef:'',g.interLinked?g.interDate:'',g.interLinked?g.interUrl:'',g.forfait!==false?S.forfaitCode:'',g.forfait!==false?S.forfaitLabel:'',g.forfait!==false?1:0]});
+  const csv=[H,...rows].map(r=>r.map(v=>{v=String(v??'');return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(';')).join('\r\n');
+  download(new Blob(['\ufeff'+csv],{type:'text/csv'}),('Export GMAO tests dynamometriques '+(D.client||'')+' '+today().replace(/\//g,'-')).trim()+'.csv');
+};
+document.getElementById('btnImport').onclick=()=>document.getElementById('fileImport').click();
+document.getElementById('fileImport').onchange=async e=>{
+  const files=[...e.target.files];e.target.value='';let n=0;
+  if(locked()){alert('Dossier validé : créez un nouveau dossier pour importer.');return}
+  for(const f of files){
+    try{
+      let g;
+      if(/\.(xlsx|xlsm)$/i.test(f.name))g=await importXlsx(await f.arrayBuffer());
+      else if(/\.xls$/i.test(f.name))throw new Error('Ancien format .xls : ouvrez-le dans Excel et enregistrez-le en .xlsx.');
+      else g=importCSV(await f.text());
+      if(!g.appareil&&!g.materiau)g.materiau=f.name.replace(/\.[^.]+$/,'');
+      if(D.groups.length===1&&!D.groups[0].tests.some(Boolean)&&!D.groups[0].appareil)D.groups=[];
+      D.groups.push(g);selId=g.id;n++;
+    }catch(err){alert(f.name+' : '+(err.message||err))}
+  }
+  if(n){tab='res';saveState();render()}
+};
+
+async function unzip(buf){
+  const dv=new DataView(buf),u8=new Uint8Array(buf),td=new TextDecoder();
+  let e=buf.byteLength-22;while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;
+  if(e<0)throw new Error('Fichier Excel illisible.');
+  const cnt=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const out={};
+  for(let k=0;k<cnt;k++){
+    const method=dv.getUint16(p+10,true),csize=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true);
+    const name=td.decode(u8.subarray(p+46,p+46+nl));
+    const start=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true);
+    out[name]={method,data:u8.subarray(start,start+csize)};p+=46+nl+xl+cl;
+  }
+  return async name=>{const f=out[name];if(!f)return null;if(f.method===0)return td.decode(f.data);
+    return await new Response(new Blob([f.data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()};
+}
+async function readWorkbook(buf){
+  const get=await unzip(buf),P=s=>new DOMParser().parseFromString(s,'application/xml'),T=(d,t)=>[...d.getElementsByTagNameNS('*',t)];
+  const wb=P(await get('xl/workbook.xml')),rels=P(await get('xl/_rels/workbook.xml.rels'));
+  const relMap={};T(rels,'Relationship').forEach(r=>relMap[r.getAttribute('Id')]=r.getAttribute('Target'));
+  const ssx=await get('xl/sharedStrings.xml');const ss=ssx?T(P(ssx),'si').map(si=>T(si,'t').map(t=>t.textContent).join('')):[];
+  const sheets={};
+  for(const s of T(wb,'sheet')){
+    const rid=s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id')||s.getAttribute('r:id');
+    let tgt=relMap[rid];if(!tgt)continue;tgt=tgt.startsWith('/')?tgt.slice(1):'xl/'+tgt;
+    const name=s.getAttribute('name');
+    sheets[name]=async()=>{const d=P(await get(tgt));const cells={};
+      T(d,'c').forEach(c=>{const r=c.getAttribute('r'),t=c.getAttribute('t'),v=T(c,'v')[0];let val=v?v.textContent:null;
+        if(t==='s'&&val!==null)val=ss[+val];else if(t==='inlineStr')val=T(c,'t').map(x=>x.textContent).join('');else if(t!=='str'&&t!=='e'&&val!==null&&val!==''&&!isNaN(val))val=+val;
+        if(val!==null)cells[r]=val});return cells};
+  }
+  return sheets;
+}
+async function importXlsx(buf){
+  const sh=await readWorkbook(buf);
+  const name=Object.keys(sh).find(n=>/^test$/i.test(n.trim()));
+  if(!name)throw new Error("Feuille « Test » introuvable : ce n'est pas un fichier de test dynamométrique.");
+  const T=await sh[name](),Da=sh.Daten?await sh.Daten():{},Rp=sh.Report?await sh.Report():{};
+  const g=newGroup();
+  const cols=['B','G','L','Q','V'];
+  g.tests=cols.map(c=>{const d=[];for(let r=17;r<=277;r++){const v=T[c+r];if(typeof v==='number')d.push(v);else if(d.length&&v===undefined)break}
+    return d.length&&d.some(v=>Math.abs(v)>S.noise)?{data:d,hz:20,speed:200,source:'import Excel'}:null});
+  while(g.tests.length<S.nbTests)g.tests.push(null);
+  const s=v=>v===undefined||v===null?'':String(v).trim();
+  g.appareil=s(Da.E2);g.serie=s(Da.E3);g.type=/^i$/i.test(s(Da.E5))?'impulsion':'defilement';
+  g.forceSet=s(Da.E6);g.forceMes=s(Da.E11);g.tempSet=s(Da.E7);
+  g.tempMes=typeof Rp.D12==='number'?String(Rp.D12):(num(Da.E7)?String(num(Da.E7)+(num(Da.E9)||0)+(num(Da.E10)||0)):'');
+  g.vitSet=s(Da.E8);g.vitMes=s(Da.E12);g.largTheo=s(Da.E13);
+  g.largMes=typeof Rp.D15==='number'?String(Rp.D15):'';
+  g.fabricant=s(Da.E33);g.materiau=s(Da.E40);g.lot=s(Da.E41);g.tyvek=/tyvek/i.test(g.materiau)||s(Da.E42)==='2';
+  g.sterilise=/^s$/i.test(s(Da.E43));g.humide=/^n$/i.test(s(Da.E45));
+  g.fibres=num(Da.E47)||0;g.irreg=num(Da.E48)||0;g.dommages=num(Da.E49)||0;
+  g.verificateur=s(Da.E65);g.date=typeof Da.E66==='number'?new Date(Math.round((Da.E66-25569)*864e5)).toLocaleDateString('fr-FR'):s(Da.E66);
+  return g;
+}
+function importClients(txt){
+  const lines=txt.replace(/^\ufeff/,'').split(/\r?\n/).filter(l=>l.trim());if(lines.length<2)return 0;
+  const sep=[';','\t',','].map(s=>[s,lines[0].split(s).length]).sort((a,b)=>b[1]-a[1])[0][0];
+  const split=l=>{const out=[];let cur='',q=false;for(const ch of l){if(ch==='"'){q=!q;continue}if(ch===sep&&!q){out.push(cur.trim());cur='';continue}cur+=ch}out.push(cur.trim());return out};
+  const h=split(lines[0]).map(x=>x.toLowerCase());
+  const fi=re=>h.findIndex(x=>re.test(x));
+  let iN=fi(/raison|nom|client|soci[ée]t[ée]|name/);const iC=fi(/code|r[ée]f|id\b|num/),iA=fi(/adresse|address|rue/),iV=fi(/ville|city/),iP=fi(/postal|cp\b|zip/);
+  if(iN===iC)iN=h.findIndex((x,i)=>i!==iC&&/raison|nom|soci|name/.test(x));if(iN<0)iN=0;
+  let n=0;
+  for(const l of lines.slice(1)){const c=split(l);const nom=c[iN];if(!nom||S.clients.some(x=>x.nom.toLowerCase()===nom.toLowerCase()))continue;
+    S.clients.push({nom,code:iC>=0?c[iC]||'':'',adresse:[iA>=0?c[iA]:'',[iP>=0?c[iP]:'',iV>=0?c[iV]:''].filter(Boolean).join(' ')].filter(Boolean).join('\n')});n++}
+  S.clients.sort((a,b)=>a.nom.localeCompare(b.nom));saveSettings();return n;
+}
+function importCSV(txt){
+  const lines=txt.replace(/^\ufeff/,'').split(/\r?\n/).filter(l=>l.trim());
+  const sep=[';','\t',','].map(s=>[s,lines[0].split(s).length]).sort((a,b)=>b[1]-a[1])[0][0];
+  const rows=lines.map(l=>l.split(sep).map(c=>c.trim()));
+  const isNum=c=>c!==''&&!isNaN(parseFloat(c.replace(',','.')));
+  const body=rows.filter(r=>r.some(isNum));
+  const head=rows[0].some(isNum)?null:rows[0];
+  let cols=[...Array(Math.max(...body.map(r=>r.length))).keys()];
+  if(head)cols=cols.filter(i=>!/point|d[ée]placement|temps|time|mm\b/i.test(head[i]||''));
+  const g=newGroup();
+  g.tests=cols.slice(0,10).map(i=>{const d=body.map(r=>num(sep===','?r[i]:(r[i]||'').replace(',','.'))).filter(Number.isFinite);return d.length>3?{data:d,hz:S.hz,speed:S.speed,source:'import CSV'}:null});
+  while(g.tests.length<S.nbTests)g.tests.push(null);
+  if(!g.tests.some(Boolean))throw new Error('Aucune colonne de mesures trouvée.');
+  return g;
+}
+
+
+/* =========================================================
+   Circuit de validation : brouillon → en attente de signature → validé
+   Partage par un dossier synchronisé (Google Drive, OneDrive, Dropbox…)
+   ========================================================= */
+const SUB_P='En attente de signature', SUB_V='Valides';
+function statusBadge(){return D.status==='valide'?'<span class="badge ok">Validé</span>':D.status==='attente'?'<span class="badge warn">En attente de signature</span>':'<span class="badge">Brouillon</span>'}
+function signHTML(st){return D.status==='valide'&&D.sign?.img?`<img src="${D.sign.img}" style="${st}" alt="signature"> <span style="font-size:7pt">${esc(D.sign.name)} — ${esc(D.sign.date)}</span>`:''}
+function dossierFileName(){return ((D.client||'Sans client')+' '+(D.groups[0]?.date||today()).replace(/\//g,'-')+' '+D.id).replace(/[\\/:*?"<>|]/g,'-')+'.json'}
+// mémorisation du dossier partagé (File System Access API, Chrome/Edge)
+function idb(){return new Promise((res,rej)=>{const r=indexedDB.open('dyn',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+async function kvGet(k){const db=await idb();return new Promise(r=>{const q=db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)})}
+async function kvSet(k,v){const db=await idb();return new Promise(r=>{const t=db.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=()=>r()})}
+async function sharedDir(ask){
+  if(!window.showDirectoryPicker)return null;
+  let h=await kvGet('sharedDir');
+  if(h){let p=await h.queryPermission({mode:'readwrite'});if(p!=='granted'&&ask)p=await h.requestPermission({mode:'readwrite'});if(p==='granted')return h;if(!ask)return null}
+  if(!ask)return null;
+  if(!confirm("Choisissez le dossier partagé où déposer les rapports (par ex. un dossier Google Drive, OneDrive ou Dropbox synchronisé sur cet ordinateur). Ce choix est mémorisé."))return null;
+  h=await window.showDirectoryPicker({id:'dyn-shared',mode:'readwrite'});await kvSet('sharedDir',h);return h;
+}
+async function writeShared(sub,name,text){const root=await sharedDir(true);if(!root)return false;const d=await root.getDirectoryHandle(sub,{create:true});const f=await d.getFileHandle(name,{create:true});const w=await f.createWritable();await w.write(text);await w.close();return true}
+async function removeShared(sub,name){try{const root=await sharedDir(false);if(!root)return;const d=await root.getDirectoryHandle(sub);await d.removeEntry(name)}catch(e){}}
+async function putPending(){
+  if(!D.groups.some(g=>g.tests.some(Boolean))&&!confirm('Aucun test enregistré. Mettre quand même en attente ?'))return;
+  const who=prompt('Rapport préparé par :',S.userName||D.groups[0]?.verificateur||'');if(who===null)return;
+  S.userName=who;saveSettings();
+  D.status='attente';D.preparedBy=who;D.history.push({act:'mis en attente de signature',by:who,at:new Date().toLocaleString('fr-FR')});saveState();
+  const txt=JSON.stringify(D);let ok=false;
+  try{ok=await writeShared(SUB_P,dossierFileName(),txt)}catch(e){if(e.name!=='AbortError')alert('Écriture dans le dossier partagé impossible : '+e.message)}
+  if(ok)alert('Dossier déposé dans « '+SUB_P+' » du dossier partagé. Le signataire pourra l\'ouvrir depuis « Rapports en attente ».');
+  else{download(new Blob([txt],{type:'application/json'}),dossierFileName());alert('Le fichier du dossier a été téléchargé : déposez-le sur le Drive partagé pour le signataire.')}
+  render();
+}
+async function openPendingList(){
+  const body=document.getElementById('pendBody');const dlg=document.getElementById('dlgPend');
+  body.innerHTML='<p class="muted">Lecture du dossier partagé…</p>';if(!dlg.open)dlg.showModal();
+  let root=null;try{root=await sharedDir(true)}catch(e){}
+  let rows=[];
+  if(root){try{const d=await root.getDirectoryHandle(SUB_P,{create:true});for await(const [name,h] of d.entries()){if(h.kind!=='file'||!/\.json$/i.test(name))continue;try{const j=JSON.parse(await (await h.getFile()).text());rows.push({name,h,j})}catch(e){}}}catch(e){}}
+  body.innerHTML=`${!window.showDirectoryPicker?'<div class="note">Ce navigateur ne peut pas lire un dossier partagé : utilisez Chrome ou Edge, ou ouvrez le fichier avec « Ouvrir un fichier ».</div>':''}
+   ${root?`<p class="small muted">Dossier partagé : <b>${esc(root.name)}</b> › ${SUB_P} <a href="#" id="chgDir">changer</a></p>`:''}
+   ${rows.length?`<table class="t"><tr><th>Client</th><th>Soudeuses</th><th>Préparé par</th><th>Mis en attente</th><th></th></tr>${rows.map((r,i)=>`<tr><td>${esc(r.j.client)}</td><td>${r.j.groups.map(g=>esc(g.appareil+' '+(g.serie||''))).join('<br>')}</td><td>${esc(r.j.preparedBy)}</td><td>${esc((r.j.history||[]).slice(-1)[0]?.at||'')}</td><td><button class="primary small" data-op="${i}">Ouvrir pour vérifier</button></td></tr>`).join('')}</table>`:'<p>Aucun rapport en attente.</p>'}
+   <div class="row" style="margin-top:12px"><button id="opFile">Ouvrir un fichier…</button></div>`;
+  body.querySelectorAll('[data-op]').forEach(b=>b.onclick=()=>{const r=rows[+b.dataset.op];if(!confirmLeave())return;D=r.j;selId=D.groups[0]?.id;tab='rep';saveState();dlg.close();render()});
+  body.querySelector('#opFile').onclick=()=>{dlg.close();document.getElementById('fileOpen').click()};
+  const cd=body.querySelector('#chgDir');if(cd)cd.onclick=async e=>{e.preventDefault();await kvSet('sharedDir',null);openPendingList()};
+}
+function confirmLeave(){return D.status!=='brouillon'||!D.groups.some(g=>g.tests.some(Boolean))||confirm('Le dossier en cours sera remplacé (pensez à l\'enregistrer). Continuer ?')}
+function openSign(){
+  const R=D.groups.map(groupResults);
+  const body=document.getElementById('signBody');
+  const signer=S.signers.find(x=>x.name===S.userName)||S.signers[0];
+  body.innerHTML=`<div class="stack">
+   <table class="t"><tr><th>Soudeuse</th><th>Tests</th><th>Largeur</th><th>Résultat</th></tr>${D.groups.map((g,i)=>`<tr><td>${esc(groupTitle(g,i))}</td><td>${R[i].done.length}/${g.tests.length}</td><td>${fmt(R[i].meanW,1)} mm</td><td>${!R[i].complete?'<span class="badge warn">incomplet</span>':R[i].ok?'<span class="badge ok">OK</span>':'<span class="badge ko">n. OK</span>'}</td></tr>`).join('')}</table>
+   ${D.preparedBy?`<p class="small muted" style="margin:0">Préparé par ${esc(D.preparedBy)}.</p>`:''}
+   <div class="grid g2"><label class="f"><span>Signataire habilité</span><input id="sgName" list="sgList" value="${esc(signer?.name||S.userName||'')}"></label>
+    <datalist id="sgList">${S.signers.map(x=>`<option value="${esc(x.name)}">`).join('')}</datalist>
+    <label class="f"><span>Date de validation</span><input id="sgDate" value="${today()}"></label></div>
+   <div><div class="row" style="justify-content:space-between"><span class="small muted">Signature (souris, doigt ou stylet)</span><span><button class="small" id="sgSaved" ${signer?.img?'':'hidden'}>Utiliser ma signature enregistrée</button> <button class="small" id="sgClr">Effacer</button></span></div>
+    <canvas id="sgPad" width="640" height="170" style="width:100%;height:170px;border:1px dashed #b7c0cf;border-radius:8px;touch-action:none;background:#fff"></canvas></div>
+   <label class="chk"><input type="checkbox" id="sgMem" checked> Enregistrer ma signature sur cet ordinateur pour les prochaines fois</label>
+   <label class="chk"><input type="checkbox" id="sgChk"> J'ai vérifié les données, les courbes et les résultats de ce rapport</label>
+  </div>`;
+  const cv=body.querySelector('#sgPad'),ctx=cv.getContext('2d');let drawing=false,dirty=false;ctx.lineWidth=2.4;ctx.lineCap='round';ctx.strokeStyle='#14306b';
+  const pos=e=>{const r=cv.getBoundingClientRect();return [(e.clientX-r.left)*cv.width/r.width,(e.clientY-r.top)*cv.height/r.height]};
+  cv.onpointerdown=e=>{drawing=true;dirty=true;cv.setPointerCapture(e.pointerId);ctx.beginPath();ctx.moveTo(...pos(e))};
+  cv.onpointermove=e=>{if(!drawing)return;ctx.lineTo(...pos(e));ctx.stroke()};
+  cv.onpointerup=()=>drawing=false;
+  const load=src=>{const im=new Image();im.onload=()=>{ctx.clearRect(0,0,cv.width,cv.height);ctx.drawImage(im,0,0,cv.width,cv.height);dirty=true};im.src=src};
+  body.querySelector('#sgClr').onclick=()=>{ctx.clearRect(0,0,cv.width,cv.height);dirty=false};
+  const nameIn=body.querySelector('#sgName'),sv=body.querySelector('#sgSaved');
+  const upd=()=>{const x=S.signers.find(x=>x.name===nameIn.value);sv.hidden=!x?.img};nameIn.oninput=upd;
+  sv.onclick=()=>{const x=S.signers.find(x=>x.name===nameIn.value);if(x?.img)load(x.img)};
+  if(signer?.img&&signer.name===nameIn.value)load(signer.img);
+  document.getElementById('signOk').onclick=async()=>{
+    const name=nameIn.value.trim();
+    if(!name)return alert('Indiquez le nom du signataire.');
+    if(!dirty)return alert('Signez dans le cadre.');
+    if(!body.querySelector('#sgChk').checked)return alert('Cochez la case de vérification.');
+    const img=cv.toDataURL('image/png');
+    if(body.querySelector('#sgMem').checked){const x=S.signers.find(x=>x.name===name);if(x)x.img=img;else S.signers.push({name,img})}
+    S.userName=name;saveSettings();
+    const wasPending=D.status==='attente';
+    D.status='valide';D.sign={name,date:body.querySelector('#sgDate').value,img};D.history.push({act:'vérifié, signé et validé',by:name,at:new Date().toLocaleString('fr-FR')});saveState();
+    document.getElementById('dlgSign').close();
+    try{const root=await sharedDir(false);if(root||wasPending){if(await writeShared(SUB_V,dossierFileName(),JSON.stringify(D)))await removeShared(SUB_P,dossierFileName())}}catch(e){}
+    tab=tab==='all'?'all':'rep';render();
+  };
+  document.getElementById('dlgSign').showModal();
+}
+document.querySelectorAll('#dlgSign [data-close],#dlgPend [data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+
+/* =========================================================
+   Aide
+   ========================================================= */
+function viewHelp(){
+  const ill={
+    seal:`<svg viewBox="0 0 220 110"><rect x="40" y="10" width="140" height="90" rx="4" fill="#fff" stroke="#9aa6b8"/><rect x="40" y="10" width="140" height="18" fill="#2f6fd0" opacity=".25"/><text x="110" y="23" font-size="10" text-anchor="middle" fill="#1f5fbf">soudure</text><path d="M60 60h100M60 75h70" stroke="#cfd6e2" stroke-width="4" stroke-linecap="round"/><text x="110" y="105" font-size="9" text-anchor="middle" fill="#667085">sachet ou gaine soudé(e)</text></svg>`,
+    cut:`<svg viewBox="0 0 220 110"><rect x="30" y="10" width="160" height="80" rx="4" fill="#fff" stroke="#9aa6b8"/><rect x="30" y="10" width="160" height="16" fill="#2f6fd0" opacity=".25"/>${[0,1,2,3,4].map(i=>`<rect x="${42+i*30}" y="6" width="18" height="90" fill="none" stroke="#d0423b" stroke-dasharray="4 3"/>`).join('')}<text x="51" y="104" font-size="9" text-anchor="middle" fill="#d0423b">15 mm</text><text x="150" y="104" font-size="9" fill="#667085">5 bandes</text></svg>`,
+    width:`<svg viewBox="0 0 220 110"><rect x="20" y="30" width="180" height="50" fill="#fff" stroke="#9aa6b8"/><rect x="20" y="42" width="180" height="22" fill="#2f6fd0" opacity=".3"/><path d="M205 42v22M200 42h10M200 64h10" stroke="#d0423b" stroke-width="2"/><text x="150" y="100" font-size="11" fill="#d0423b" text-anchor="middle">ex. 7,5 mm ou 11,5 mm</text><text x="110" y="22" font-size="10" text-anchor="middle" fill="#667085">mesurer au pied à coulisse</text></svg>`,
+    clamp:`<svg viewBox="0 0 220 110"><rect x="85" y="4" width="50" height="18" rx="3" fill="#667085"/><rect x="85" y="88" width="50" height="18" rx="3" fill="#667085"/><path d="M110 22v30" stroke="#2f6fd0" stroke-width="5"/><path d="M110 88v-30" stroke="#7fb03a" stroke-width="5"/><rect x="102" y="50" width="16" height="10" fill="#d0423b" opacity=".6"/><text x="125" y="58" font-size="10" fill="#d0423b">soudure</text><path d="M160 30v40" stroke="#333" stroke-width="1.5" marker-end="url(#ar)"/><defs><marker id="ar" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto"><path d="M0 0L8 4L0 8z" fill="#333"/></marker></defs><text x="166" y="54" font-size="9" fill="#333">200 mm/min</text><text x="20" y="18" font-size="9" fill="#667085">face 1</text><text x="20" y="100" font-size="9" fill="#667085">face 2</text></svg>`,
+    run:`<svg viewBox="0 0 220 110"><rect x="10" y="30" width="96" height="40" rx="8" fill="#1f5fbf"/><text x="58" y="55" font-size="12" fill="#fff" text-anchor="middle" font-weight="700">▶ Lancer</text>${[1,2,3,4,5].map(i=>`<circle cx="${110+i*19}" cy="50" r="8" fill="${i<3?'#17803d':i===3?'#e03131':'#cfd6e2'}"/><text x="${110+i*19}" y="54" font-size="9" fill="#fff" text-anchor="middle">${i}</text>`).join('')}<text x="110" y="95" font-size="10" text-anchor="middle" fill="#667085">1 clic : les 5 tests s'enchaînent</text></svg>`,
+    eye:`<svg viewBox="0 0 220 110"><rect x="20" y="40" width="180" height="30" fill="#2f6fd0" opacity=".25"/><path d="M60 40l6 -14M64 40l-2 -10" stroke="#a15c00" stroke-width="2"/><circle cx="150" cy="55" r="7" fill="none" stroke="#d0423b" stroke-width="2"/><text x="60" y="20" font-size="9" fill="#a15c00" text-anchor="middle">brin défilé</text><text x="150" y="88" font-size="9" fill="#d0423b" text-anchor="middle">irrégularité</text></svg>`
+  };
+  const step=(n,t,svg,txt,tip)=>`<div class="step"><div class="row" style="gap:10px"><span class="n">${n}</span><h4>${t}</h4></div><div class="ill">${svg}</div><p>${txt}</p>${tip?`<div class="tip">💡 ${tip}</div>`:''}</div>`;
+  // courbe annotée
+  const W=760,H=260,pl=50,pb=34,pt=16,iw=W-pl-20,ih=H-pt-pb;
+  const pts=[];for(let i=0;i<=200;i++){const x=i/200;let f=x<.12?0.05:x<.2?(x-.12)/.08*3.6:x<.72?3.6+Math.sin(i*1.7)*.35+Math.cos(i*.6)*.25:x<.78?3.6*(1-(x-.72)/.06):0.06;pts.push([x,Math.max(0,f)])}
+  const X=x=>pl+x*iw,Y=y=>pt+ih-y/6*ih;
+  const curve=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;background:#fff;border-radius:10px;border:1px solid var(--line)">
+   <rect x="${X(.164)}" y="${pt}" width="${X(.744)-X(.164)}" height="${ih}" fill="#2f6fd0" opacity=".07"/>
+   <rect x="${X(.222)}" y="${pt}" width="${X(.686)-X(.222)}" height="${ih}" fill="#2f6fd0" opacity=".10"/>
+   <line x1="${pl}" x2="${pl+iw}" y1="${Y(1.5)}" y2="${Y(1.5)}" stroke="#e08a1e" stroke-width="2"/>
+   <text x="${pl+iw-4}" y="${Y(1.5)-6}" font-size="12" text-anchor="end" fill="#e08a1e" font-weight="600">MIN 1,5 N</text>
+   <polyline points="${pts.map(([x,y])=>X(x).toFixed(1)+','+Y(y).toFixed(1)).join(' ')}" fill="none" stroke="#2f6fd0" stroke-width="2.2"/>
+   <line x1="${pl}" x2="${pl+iw}" y1="${pt+ih}" y2="${pt+ih}" stroke="#888"/><line x1="${pl}" x2="${pl}" y1="${pt}" y2="${pt+ih}" stroke="#888"/>
+   <text x="${pl+iw/2}" y="${H-8}" font-size="12" text-anchor="middle" fill="#555">déplacement du banc →</text>
+   <text transform="translate(16 ${pt+ih/2}) rotate(-90)" font-size="12" text-anchor="middle" fill="#555">force (N/15 mm)</text>
+   ${[['①',.1,.6,'Montée : la bande se tend'],['②',.42,4.9,'Zone de pelage : la soudure s\'ouvre'],['③',.8,1.0,'Rupture : bande séparée']].map(([n,x,y,t])=>`<text x="${X(x)}" y="${Y(y)}" font-size="14" font-weight="700" fill="#1d2433">${n}</text><text x="${X(x)+18}" y="${Y(y)}" font-size="12" fill="#1d2433">${t}</text>`).join('')}
+   <text x="${X(.164)+3}" y="${pt+ih-6}" font-size="10" fill="#1f5fbf">10 % retirés</text><text x="${X(.69)+3}" y="${pt+ih-6}" font-size="10" fill="#1f5fbf">10 %</text>
+   <text x="${X(.36)}" y="${pt+ih-6}" font-size="11" fill="#1f5fbf" font-weight="600">zone de calcul de la moyenne</text></svg>`;
+  return `<div class="help">
+  <div class="helpbar"><a href="#h-test">Faire un test</a><a href="#h-curve">Lire la courbe</a><a href="#h-crit">Critères</a><a href="#h-app">Utiliser l'application</a><a href="#h-faq">Problèmes fréquents</a><a href="#h-words">Mots utiles</a></div>
+  <h2>Aide : tests dynamométriques de scellage</h2>
+  <p class="lead">Le test vérifie qu'une soudeuse fait des soudures assez larges et assez solides (normes EN 868-5 et DIN 58953-7). On tire sur 5 bandes de soudure et on mesure la force nécessaire pour les ouvrir.</p>
+
+  <div class="hsec" id="h-test"><h3>🧪 Faire un test en 6 étapes</h3><div class="steps">
+   ${step(1,'Souder les échantillons',ill.seal,'Réglez la soudeuse aux valeurs prescrites. Mesurez la température, la force de serrage et la vitesse (ou le temps pour une soudeuse à impulsion), puis soudez un sachet ou une gaine.','Notez les valeurs mesurées : elles vont dans l\'onglet « 1. Paramètres ».')}
+   ${step(2,'Découper 5 bandes de 15 mm',ill.cut,'Découpez 5 bandes de <b>15 mm de large</b> perpendiculaires à la soudure, à des endroits différents de la soudure.','Bien 15 mm : les résultats sont exprimés en N pour 15 mm.')}
+   ${step(3,'Mesurer la largeur de soudure',ill.width,'Au pied à coulisse ou au réglet, mesurez la largeur réelle de la soudure, puis saisissez-la dans « mesure externe ».','Valeurs habituelles : environ 7,5 à 8 mm (impulsion), 11,5 à 12 mm (défilement).')}
+   ${step(4,'Placer la bande dans les mors',ill.clamp,'Une face du matériau dans le mors du haut, l\'autre dans le mors du bas, avec la soudure au milieu. Le banc tire à 200 mm/min.','Faites une tare (bouton « Tare ») à vide avant de commencer.')}
+   ${step(5,'Lancer la série',ill.run,'Dans « 2. Acquisition », cliquez une seule fois sur <b>Lancer les tests</b>. Démarrez le banc : l\'enregistrement part seul dès 0,1 N et s\'arrête seul après la rupture. Un bip retentit et le test suivant est prêt : remettez une bande et relancez le banc.','Raté ? Cliquez sur la case du test, puis « Refaire le test ».')}
+   ${step(6,'Contrôle visuel puis rapport',ill.eye,'Regardez les bandes ouvertes : comptez les brins de papier arrachés de plus de 10 mm et les irrégularités, puis saisissez-les. Ouvrez ensuite « 3. Résultats » puis « 4. Rapport ».','Le résultat global passe au vert si tous les critères sont OK.')}
+  </div></div>
+
+  <div class="hsec" id="h-curve"><h3>📈 Lire la courbe</h3>${curve}
+   <div class="grid g3" style="margin-top:12px">
+    <div class="kpi"><span>Force maximale</span><b style="font-size:15px">Le point le plus haut</b><span>Il doit dépasser la ligne MIN (1,5 N, ou 1,2 N pour le Tyvek).</span></div>
+    <div class="kpi"><span>Force moyenne</span><b style="font-size:15px">La moyenne du palier</b><span>Calculée dans la zone de pelage, sans les 10 % du début ni les 10 % de la fin (norme récente).</span></div>
+    <div class="kpi"><span>Largeur de soudure</span><b style="font-size:15px">Largeur mesurée × continuité</b><span>Si la courbe reste au-dessus de MIN sur toute la zone de pelage, on retrouve la largeur mesurée. Un trou dans la soudure fait baisser la valeur.</span></div>
+   </div></div>
+
+  <div class="hsec" id="h-crit"><h3>✅ Critères de conformité</h3><div class="crits">
+   <div class="crit"><div class="ico">📏</div><div class="big">&gt; 6 mm</div>largeur moyenne et minimale de la soudure</div>
+   <div class="crit"><div class="ico">💪</div><div class="big">≥ 1,5 N</div>force maximale de chaque bande (1,2 N pour le Tyvek)</div>
+   <div class="crit"><div class="ico">🌡️</div><div class="big">± 5 °C</div>écart maximal entre la température prescrite et la température mesurée</div>
+   <div class="crit"><div class="ico">🔍</div><div class="big">0 défaut</div>aucun brin défilé de plus de 10 mm, aucune irrégularité</div>
+  </div></div>
+
+  <div class="hsec" id="h-app"><h3>🖥️ Utiliser l'application</h3>
+   <div class="card"><h3>Le parcours</h3><div class="flow">
+    <div class="st"><b>Client</b><br><span class="small muted">barre de gauche</span></div><span class="arr">→</span>
+    <div class="st"><b>1. Paramètres</b><br><span class="small muted">saisis une seule fois</span></div><span class="arr">→</span>
+    <div class="st"><b>2. Acquisition</b><br><span class="small muted">1 clic, 5 tests enchaînés</span></div><span class="arr">→</span>
+    <div class="st"><b>3. Résultats</b><br><span class="small muted">calculés automatiquement</span></div><span class="arr">→</span>
+    <div class="st"><b>4. Rapport</b><br><span class="small muted">réglementaire ou visuel</span></div></div></div>
+   <div class="card" style="margin-top:12px"><h3>La validation du rapport</h3><div class="flow">
+    <div class="st"><span class="badge">Brouillon</span><br><span class="small">le technicien fait les tests</span></div><span class="arr">→</span>
+    <div class="st"><span class="badge warn">En attente de signature</span><br><span class="small">enregistré dans la GMAO (ou déposé sur le Drive partagé sans connexion)</span></div><span class="arr">→</span>
+    <div class="st"><span class="badge ok">Validé</span><br><span class="small">vérifié et signé par une personne habilitée, puis verrouillé</span></div></div>
+    <p class="small muted" style="margin:10px 0 0">Le signataire ouvre le dossier avec « Tests en attente de signature… » (ou depuis le menu « Tests dynamométriques » de la GMAO), vérifie, signe à l'écran puis valide. Seules les personnes habilitées dans la GMAO (droit « Signer les tests dynamométriques ») peuvent valider. Pour corriger un rapport validé : « Rouvrir pour correction » (il faudra le signer de nouveau).</p></div>
+   <div class="grid g3" style="margin-top:12px">
+    <div class="kpi"><span>Plusieurs soudeuses chez un client</span><b style="font-size:14px">＋ Ajouter</b><span>Chaque soudeuse a ses 5 tests et son rapport. « Vue d'ensemble » montre toutes les courbes.</span></div>
+    <div class="kpi"><span>Rapport d'intervention</span><b style="font-size:14px">Case facultative</b><span>Cochez-la seulement si le test suit une intervention préventive ou curative sur cette machine. Pour une machine neuve, laissez-la décochée.</span></div>
+    <div class="kpi"><span>Facturation</span><b style="font-size:14px">Export GMAO</b><span>Un fichier liste les soudeuses testées et le forfait test dynamométrique à facturer.</span></div>
+   </div></div>
+
+  <div class="hsec" id="h-faq"><h3>🛠️ Problèmes fréquents</h3>
+   <details class="faq"><summary>Le dynamomètre n'apparaît pas quand je clique « Connecter »</summary><p>Utilisez Chrome ou Edge. Sur PC Windows, il faut installer une fois le pilote WinUSB avec Zadig (voir Paramètres › Acquisition et connexion). Vérifiez aussi le câble USB et que le dynamomètre est allumé.</p></details>
+   <details class="faq"><summary>L'enregistrement ne démarre pas</summary><p>Il démarre quand la force dépasse 0,1 N. Si l'appareil affiche déjà plus de 0,1 N au repos, faites une Tare. Le seuil se règle dans Paramètres.</p></details>
+   <details class="faq"><summary>Un test est raté (bande mal placée, glissement…)</summary><p>Cliquez sur la case de ce test sous la courbe, puis sur « Refaire le test ». Les autres tests sont conservés.</p></details>
+   <details class="faq"><summary>La largeur calculée est plus petite que la largeur mesurée</summary><p>La force est passée sous la ligne MIN pendant le pelage : la soudure présente probablement un manque (canal, pli, zone mal soudée). Regardez la bande. Si vous êtes sûr de la mesure, vous pouvez forcer une valeur dans « 3. Résultats ».</p></details>
+   <details class="faq"><summary>Reprendre un ancien test Excel</summary><p>« Importer Excel / CSV… » lit les fichiers .xlsx de l'ancien programme (courbes et informations). Pour un .xls, ouvrez-le d'abord dans Excel et enregistrez-le en .xlsx.</p></details>
+   <details class="faq"><summary>Mes données sont-elles sauvegardées ?</summary><p>Le dossier en cours est gardé automatiquement sur cet ordinateur. Pour l'archiver ou le transmettre, utilisez « Enregistrer » (fichier) ou « Mettre en attente de signature » (Drive).</p></details>
+  </div>
+
+  <div class="hsec" id="h-words"><h3>📖 Mots utiles</h3><table class="t" style="background:#fff;border-radius:10px">
+   <tr><td><b>Soudeuse à impulsion</b></td><td style="text-align:left;white-space:normal">soudeuse à mâchoire qui soude en quelques secondes (réglage : temps de scellage)</td></tr>
+   <tr><td><b>Soudeuse à défilement</b></td><td style="text-align:left;white-space:normal">soudeuse rotative où le sachet avance en continu (réglage : vitesse en m/min)</td></tr>
+   <tr><td><b>N/15 mm</b></td><td style="text-align:left;white-space:normal">force en newtons pour une bande de 15 mm de large</td></tr>
+   <tr><td><b>Tare</b></td><td style="text-align:left;white-space:normal">remise à zéro du dynamomètre, à vide</td></tr>
+   <tr><td><b>Brin défilé</b></td><td style="text-align:left;white-space:normal">fibres de papier arrachées par l'ouverture de la soudure</td></tr>
+   <tr><td><b>Zone de pelage</b></td><td style="text-align:left;white-space:normal">partie de la courbe où la soudure s'ouvre (au-dessus de la ligne MIN)</td></tr>
+  </table></div>
+  </div>`;
+}
+document.getElementById('btnHelp').onclick=()=>{if(ACQ.rec){ACQ.series=false;stopRec(false)}tab='help';render();document.getElementById('main').scrollTop=0};
+
+render();
+</script>
+<script src="dynamo-gmao.js"></script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});</script>
+</body>
+</html>
