@@ -502,7 +502,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding-top:4px}
   <section><h2><span class="n" id="nConc">10</span>Conclusion</h2><div class="body">
     <div class="row"><span class="t" id="confLbl">Appareil conforme</span><div class="chips" data-key="conforme" data-set="ok"></div></div>
     <div class="grid int-only">
-      <div class="f"><label for="prochaine">Prochaine révision préconisée</label><input id="prochaine" type="month"></div>
+      <div class="f"><label for="prochaine">Prochaine révision préconisée</label><input id="prochaine" type="month"><label class="prov proch-na" title="Rénovation d'un jeu de barres ou d'un jeu de mâchoires : pas de préventif à planifier"><input type="checkbox" id="prochNA"> N/A – rénovation (jeu de barres / jeu de mâchoires), pas de préventif à planifier</label></div>
     </div>
     <div class="sigs">
       <div class="sig"><div class="sig-h"><span class="lbl">Signature technicien SAV</span><button class="link" data-clear="0" type="button">Effacer</button></div><canvas id="sig0"></canvas><input id="techNom" placeholder="Nom du technicien"></div>
@@ -1242,7 +1242,7 @@ function buildPdf(){
   blocRiche(v('rem'));
   close();
   open(nn(),'Conclusion',70);qcm('Appareil conforme','ok',choices.conforme,true);
-  {const pr=fmtD(v('prochaine'));doc.setDrawColor(...LINE);doc.line(IX,y,IX+IW,y);doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(...FG);doc.text('Prochaine révision préconisée',IX,y+4.8);
+  {const prNA=$('prochNA').checked,pr=prNA?'N/A':fmtD(v('prochaine'));doc.setDrawColor(...LINE);doc.line(IX,y,IX+IW,y);doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(...FG);doc.text('Prochaine révision préconisée',IX,y+4.8);
     doc.roundedRect(IX+IW-34,y+1,34,6,1.2,1.2,'S');doc.setFont('helvetica',pr?'bold':'normal');doc.setTextColor(...(pr?FG:[160,166,175]));doc.text(pr||'—',IX+IW-17,y+5.1,{align:'center'});y+=10}
   }else{
   /* ===== Rapport soudeuse de prêt (d'après le modèle « SSTI RSP ») ===== */
@@ -1535,7 +1535,7 @@ function isoD(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,
 function today0(){const t=new Date();t.setHours(0,0,0,0);return t}
 
 /* Date du prochain préventif : « prochaine révision préconisée » si renseignée, sinon date anniversaire de l'intervention */
-function autoNext(){if(nextManual)return;const p=$('prochaine').value;let iso='';
+function autoNext(){if($('prochNA').checked){$('intNext').value='';$('intNextHint').textContent='Non applicable : rénovation, pas de préventif à planifier';return}if(nextManual)return;const p=$('prochaine').value;let iso='';
   if(p)iso=p+'-01';else if($('date').value){const d=new Date($('date').value+'T00:00:00');d.setFullYear(d.getFullYear()+1);iso=isoD(d)}
   $('intNext').value=iso;$('intNextHint').textContent=iso?(p?'D\'après « Prochaine révision préconisée »':'Date anniversaire de l\'intervention'):''}
 $('intNext').addEventListener('input',()=>{nextManual=!!$('intNext').value;if(nextManual)$('intNextHint').textContent='Date saisie à la main';else autoNext()});
@@ -1595,7 +1595,7 @@ $('suiviList').addEventListener('click',ev=>{const b=ev.target.closest('[data-sp
 function curRec(){return{client:$('client').value.trim(),contact:$('contact').value.trim(),adresse:$('adresse').value.trim(),cpville:$('cpville').value.trim(),
   fab:$('fab').value.trim(),modele:$('modele').value.trim(),sn:$('sn').value.trim(),soft:$('soft').value.trim(),dfab:$('dfab').value.trim(),
   type,ri:riVal(),date:$('date').value,next:$('intNext').value,lead:+$('intLead').value,obs:$('intObs').value.trim(),parts:IPARTS.map(x=>({...x})),maj:new Date().toISOString()}}
-function saveSuivi(silent){autoNext();const k=mKey();
+function saveSuivi(silent){autoNext();if($('prochNA').checked){if(!silent)toast('Rénovation : pas de préventif à planifier, rien n\'est ajouté au suivi.');return true}const k=mKey();
   if(!k){if(!silent)toast('Renseignez au moins le modèle ou le n° de série pour enregistrer le suivi.');return false}
   SUIVI[k]=curRec();saveS();renderSuivi();if(!silent)toast('Enregistré dans le suivi des préventifs');return true}
 $('intSave').onclick=()=>saveSuivi(false);
@@ -1624,7 +1624,7 @@ async function icsFor(r){if(!r||!r.next){toast('Indiquez la date du prochain pr�
 /* Branchements : validation, nouveau rapport, changement de type */
 {const vg=$('valGo').onclick;$('valGo').onclick=async function(){saveSuivi(true);return vg.call(this)}}
 {const bp=$('btnPdf').onclick;$('btnPdf').onclick=function(){autoNext();renderPrev();bp.call(this);
-  const n=IPARTS.length,k=mKey();$('valBody').insertAdjacentHTML('beforeend',`<div class="empty">Partie interne (non imprimée) : ${n} pièce(s)/point(s) prévu(s)${$('intNext').value?', prochain préventif le '+esc(fmtD($('intNext').value)):''}. ${k?'Enregistrée dans le suivi des préventifs à la validation.':'Renseignez le modèle ou le n° de série pour l\'enregistrer dans le suivi.'}</div>`)}}
+  const n=IPARTS.length,k=mKey();$('valBody').insertAdjacentHTML('beforeend',`<div class="empty">Partie interne (non imprimée) : ${n} pièce(s)/point(s) prévu(s)${$('prochNA').checked?', prochain préventif : N/A (rénovation)':$('intNext').value?', prochain préventif le '+esc(fmtD($('intNext').value)):''}. ${k?'Enregistrée dans le suivi des préventifs à la validation.':'Renseignez le modèle ou le n° de série pour l\'enregistrer dans le suivi.'}</div>`)}}
 {const rs=$('btnReset').onclick;$('btnReset').onclick=function(){const armed=!!this.dataset.armed;rs.call(this);
   if(armed){IPARTS=[];$('intObs').value='';$('intNew').value='';nextManual=false;$('intLead').value='30';autoNext();renderParts();renderPrev()}}}
 $('typeSel').addEventListener('click',()=>setTimeout(sugg));
@@ -3788,6 +3788,19 @@ addEventListener('scroll',()=>{if(tk)return;tk=true;requestAnimationFrame(()=>{t
   if(Date.now()<lock)return;
   if(d>24){bascule(true);y0=y}else if(d<-24){bascule(false);y0=y}})},{passive:true});
 mq.addEventListener&&mq.addEventListener('change',()=>{if(!mq.matches)bar.classList.remove('mini')});
+})();
+</script>
+<style>.proch-na{margin-top:6px;font-size:13px;line-height:1.3;align-items:flex-start}.proch-na input{margin-top:1px}#prochaine:disabled,#intNext:disabled,#intLead:disabled{opacity:.55}</style>
+<script>
+/* Rénovation (jeu de barres / jeu de mâchoires) : prochaine révision et prochain préventif « N/A » */
+(()=>{const na=$('prochNA');if(!na)return;
+function paint(){const on=na.checked;if(on){$('prochaine').value=''}
+  ['prochaine','intNext','intLead','intSave','intIcs'].forEach(id=>{const e=$(id);if(e)e.disabled=on});autoNext()}
+na.addEventListener('change',()=>{paint();scheduleDraft()});
+{const ad=applyDraft;applyDraft=function(d){ad(d);paint()}}
+if(window.newReport){const nr=window.newReport;window.newReport=function(){nr.apply(this,arguments);na.checked=false;paint()}}
+document.addEventListener('click',ev=>{const b=ev.target.closest('#btnReset');if(b&&b.dataset.armed)setTimeout(()=>{na.checked=false;paint()},50)},true);
+paint();
 })();
 </script>
 <script>
