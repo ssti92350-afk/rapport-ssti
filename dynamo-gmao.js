@@ -39,7 +39,9 @@ async function token(){
   const j=await r.json();SESS={access_token:j.access_token,refresh_token:j.refresh_token,expires_at:j.expires_at,email:(j.user&&j.user.email)||SESS.email};LS('ssti_gmao_sess',SESS);return SESS.access_token;
 }
 async function login(email,pw){
-  const r=await fetch(GMC.url+'/auth/v1/token?grant_type=password',{method:'POST',headers:H(),body:JSON.stringify({email:email.trim().toLowerCase(),password:pw})});
+  let r;
+  try{r=await fetch(GMC.url+'/auth/v1/token?grant_type=password',{method:'POST',headers:H(),body:JSON.stringify({email:email.trim().toLowerCase(),password:pw})})}
+  catch(e){throw new Error(navigator.onLine===false?'Pas de connexion internet sur ce PC.':'GMAO injoignable depuis ce PC (internet coupé, pare-feu / antivirus, ou GMAO momentanément indisponible). Réessayez dans un instant, ou ouvrez les tests depuis la GMAO : Rapport d\'intervention › Tests dynamométriques (connexion automatique).')}
   const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(r.status===400?'Adresse e-mail ou mot de passe incorrect':'Connexion impossible ('+r.status+')');
   SESS={access_token:j.access_token,refresh_token:j.refresh_token,expires_at:j.expires_at,email:(j.user&&j.user.email)||email};LS('ssti_gmao_sess',SESS);
 }
