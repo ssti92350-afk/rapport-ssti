@@ -65,6 +65,10 @@ async function chargerGmao(){
   if(cl.status==='fulfilled'&&Array.isArray(cl.value))GM.clients=cl.value.filter(c=>c&&String(c.organisation||'').trim());
   if(ma.status==='fulfilled'&&Array.isArray(ma.value))GM.machines=ma.value.filter(m=>m&&!m.pret&&(m.modele||m.numero_serie));
   if(pk.status==='fulfilled'&&Array.isArray(pk.value))GM.park=pk.value;
+  // Fonction de lecture absente ou en erreur, ou liste vide : lecture directe de la table des équipements de mesure de la GMAO
+  // (celle de la page « Équipements de mesure », lisible par les membres).
+  if(!GM.park.length){try{const eq=await api('measurement_equipment?select=id,designation,serial_number,certificate_number,expires_on&order=designation.asc');
+    if(Array.isArray(eq)&&eq.length)GM.park=eq}catch(e){if(pk.status==='rejected')lastErr='Appareils de mesure de la GMAO illisibles : '+((pk.reason&&pk.reason.message)||e.message)}}
   GM.canSign=sg.status==='fulfilled'?sg.value===true:null;
   GM.migration=pk.status==='fulfilled'||sg.status==='fulfilled';
   GM.ready=true;LS(CACHE,{clients:GM.clients,machines:GM.machines,park:GM.park,at:Date.now()});
