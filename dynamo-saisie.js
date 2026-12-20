@@ -48,6 +48,7 @@
   #tabBody .sz-t.t-opt{background:#eef1f5;color:var(--muted)}
   #tabBody label.f.f-req > span{color:#7a4500}
   #tabBody label.f.f-ok > span{color:var(--ok)}
+  #tabBody .sz-na{padding:3px 8px;font-size:11px;font-weight:700;color:var(--muted)}
   #tabBody .sz-flash{animation:szf 1.2s}
   @keyframes szf{0%,60%{box-shadow:0 0 0 5px rgba(232,163,58,.55)}100%{box-shadow:none}}
   @media (max-width:760px){#tabBody .sz-head{top:0}#tabBody .grid.g4,#tabBody .grid.g3{grid-template-columns:repeat(2,1fr)}}
@@ -55,19 +56,24 @@
   document.head.appendChild(css);
 
   const vide = v => v === undefined || v === null || String(v).trim() === '';
+  const MESURES = ['tempMes', 'forceMes', 'vitMes', 'largMes'];
   /* Règles : 'req' à remplir, 'opt' facultatif, 'pre' pré-rempli à vérifier. */
   const LIB = {
     appareil: 'Appareil', serie: 'N° de série', verificateur: 'Vérificateur', date: 'Date du test',
-    tempSet: 'Température prescrite', tempMes: 'Température mesurée', largTheo: 'Largeur de bande',
+    tempSet: 'Température prescrite', largTheo: 'Largeur de bande',
     fabricant: 'Fabricant du matériau', materiau: 'Désignation du matériau', interRef: 'N° du rapport d\'intervention',
     'eq:force': 'Dynamomètre', 'eq:temp': 'Thermocouple'
   };
   function regle(g, k) {
-    if (['appareil', 'serie', 'verificateur', 'date', 'tempSet', 'tempMes', 'fabricant', 'materiau'].includes(k)) return 'req';
-    if (k === 'largTheo') return vide(g.largMes) ? 'req' : 'opt';
+    if (['appareil', 'serie', 'verificateur', 'date', 'tempSet', 'fabricant', 'materiau'].includes(k)) return 'req';
+    /* mesures externes : facultatives (parfois seules les valeurs données par le client sont connues) ; vide ou NA */
+    if (MESURES.includes(k)) return 'opt';
+    if (k === 'largTheo') return vide(g.largMes) || String(g.largMes).trim().toUpperCase() === 'NA' ? 'req' : 'opt';
     if (k === 'largMes') return 'opt';
     if (k === 'interRef') return g.interLinked ? 'req' : 'opt';
-    if (k === 'eq:force' || k === 'eq:temp') return 'req';
+    if (k === 'eq:force') return 'req';
+    /* thermocouple : seulement si la température a été mesurée (pas vide ni NA) */
+    if (k === 'eq:temp') return vide(g.tempMes) || String(g.tempMes).trim().toUpperCase() === 'NA' ? 'opt' : 'req';
     if (['fibres', 'irreg', 'dommages'].includes(k)) return 'pre';
     return 'opt';
   }
@@ -153,6 +159,24 @@
       h3.insertAdjacentHTML('afterbegin', `<span class="sz-n">${++n}</span>`);
       h3.insertAdjacentHTML('beforeend', '<span class="sz-cnt"></span>');
     });
+    /* bouton « NA » à côté de chaque mesure externe : non mesurée / non applicable */
+    MESURES.forEach(k => {
+      const el = b.querySelector(`input[data-k="${k}"]`);
+      if (!el || el.parentNode.querySelector('.sz-na')) return;
+      el.parentNode.style.cssText += ';display:flex;gap:4px;align-items:center';
+      const bt = document.createElement('button');
+      bt.type = 'button'; bt.className = 'small sz-na'; bt.textContent = 'NA';
+      bt.title = 'Non mesuré / non applicable (seules les valeurs du client sont connues)';
+      bt.onclick = () => { el.value = el.value.trim().toUpperCase() === 'NA' ? '' : 'NA'; el.dispatchEvent(new Event('input', { bubbles: true })); };
+      el.after(bt);
+      if (locked && locked()) bt.disabled = true;
+    });
+    const tbl = b.querySelector('input[data-k="tempMes"]')?.closest('.card');
+    if (tbl && !tbl.querySelector('.sz-na-aide')) {
+      const p = document.createElement('p'); p.className = 'small muted sz-na-aide'; p.style.margin = '6px 0 0';
+      p.innerHTML = 'Mesures externes facultatives : laissez vide ou cliquez sur <b>NA</b> (non mesuré / non applicable) quand seules les valeurs données par le client sont connues.';
+      tbl.appendChild(p);
+    }
     st.insertAdjacentHTML('afterbegin', `<div class="sz-head">
       <div class="sz-top"><b>Saisie du test</b><div class="sz-bar"><i></i></div><span class="sz-count"></span></div>
       <div class="sz-miss"><span class="small sz-msg"></span><span class="sz-miss sz-miss-list"></span></div>
