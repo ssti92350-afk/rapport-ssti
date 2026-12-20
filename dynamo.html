@@ -621,9 +621,15 @@ class ToriemonUSB{
   constructor(){this.rate=S.deviceHz;this.running=false}
   async connect(cb,silent){
     if(!('usb' in navigator))throw new Error('WebUSB indisponible : utilisez Chrome ou Edge.');
+    /* Dynamomètre Shimpo FGV-XY (pilote FGUSB) : identifiant USB 07CE:012C. Il est choisi d'office s'il est déjà autorisé ;
+       sinon la liste du navigateur ne montre que lui (ou, s'il n'est pas reconnu, tous les appareils USB). */
+    const VID=0x07CE,PID=0x012C,estDyn=d=>d.vendorId===VID&&d.productId===PID;
     const known=await navigator.usb.getDevices();
-    if(silent&&known.length!==1)throw new Error('aucun appareil mémorisé');
-    this.dev=known.length===1?known[0]:await navigator.usb.requestDevice({filters:[]});
+    const dyn=known.filter(estDyn),mem=dyn.length===1?dyn[0]:known.length===1?known[0]:null;
+    if(silent&&!mem)throw new Error('aucun appareil mémorisé');
+    if(mem)this.dev=mem;
+    else{try{this.dev=await navigator.usb.requestDevice({filters:[{vendorId:VID,productId:PID}]})}
+      catch(e){if(e&&e.name==='NotFoundError'&&confirm("Le dynamomètre Shimpo (USB 07CE:012C) n'a pas été choisi ou n'est pas visible.\n\nOK = afficher tous les appareils USB\nAnnuler = arrêter")){this.dev=await navigator.usb.requestDevice({filters:[]})}else throw e}}
     await this.dev.open();
     if(!this.dev.configuration)await this.dev.selectConfiguration(1);
     let ifc=null,ep=null;
@@ -941,7 +947,7 @@ function openSettings(focus){
   <label class="chk" style="margin-top:10px"><input type="checkbox" data-s="autoStop" ${S.autoStop?'checked':''}> Arrêt automatique 1,5 s après la rupture complète de la soudure</label>
   <div class="info" style="margin-top:12px"><b>Connexion du dynamomètre USB</b><br>
    • <b>Mac</b> : branchez le dynamomètre, ouvrez cette page dans Chrome ou Edge, cliquez « Connecter » et choisissez l'appareil.<br>
-   • <b>PC Windows</b> : le pilote du logiciel Toriemon réserve le dynamomètre. Pour que le navigateur y accède, installez une seule fois le pilote générique « WinUSB » avec l'outil gratuit <b>Zadig</b> (zadig.akeo.ie) : Options › List All Devices, sélectionnez le dynamomètre, choisissez WinUSB, « Replace Driver ». Toriemon/Excel ne pourra plus l'utiliser ensuite (réversible en réinstallant le pilote Toriemon).<br>
+   • <b>PC Windows</b> : le pilote du logiciel Toriemon réserve le dynamomètre. Pour que le navigateur y accède, installez une seule fois le pilote générique « WinUSB » avec l'outil gratuit <b>Zadig</b> (zadig.akeo.ie) : Options › List All Devices, sélectionnez le dynamomètre (souvent « Unknown Device », USB ID <b>07CE 012C</b>), choisissez WinUSB, « Replace Driver ». Toriemon/Excel ne pourra plus l'utiliser ensuite (réversible en réinstallant le pilote Toriemon).<br>
    • Si le dynamomètre dispose d'une sortie RS-232 ou d'un câble USB-série, choisissez la source « Port série ».</div>
   </div></div>`;
   b.querySelectorAll('[data-s]').forEach(el=>el.addEventListener(el.type==='checkbox'||el.tagName==='SELECT'?'change':'input',()=>{
@@ -1248,7 +1254,7 @@ function viewHelp(){
    </div></div>
 
   <div class="hsec" id="h-faq"><h3>🛠️ Problèmes fréquents</h3>
-   <details class="faq"><summary>Le dynamomètre n'apparaît pas quand je clique « Connecter »</summary><p>Utilisez Chrome ou Edge. Sur PC Windows, il faut installer une fois le pilote WinUSB avec Zadig (voir Paramètres › Acquisition et connexion). Vérifiez aussi le câble USB et que le dynamomètre est allumé.</p></details>
+   <details class="faq"><summary>Le dynamomètre n'apparaît pas quand je clique « Connecter »</summary><p>Utilisez Chrome ou Edge. Sur PC Windows, il faut installer une fois le pilote WinUSB avec Zadig (voir Paramètres › Acquisition et connexion) : dans Zadig, Options › List All Devices, choisir la ligne dont l'USB ID est 07CE 012C (souvent « Unknown Device »), WinUSB, « Install Driver », puis débrancher et rebrancher. Vérifiez aussi le câble USB et que le dynamomètre est allumé.</p></details>
    <details class="faq"><summary>L'enregistrement ne démarre pas</summary><p>Il démarre quand la force dépasse 0,1 N. Si l'appareil affiche déjà plus de 0,1 N au repos, faites une Tare. Le seuil se règle dans Paramètres.</p></details>
    <details class="faq"><summary>Un test est raté (bande mal placée, glissement…)</summary><p>Cliquez sur la case de ce test sous la courbe, puis sur « Refaire le test ». Les autres tests sont conservés.</p></details>
    <details class="faq"><summary>La largeur calculée est plus petite que la largeur mesurée</summary><p>La force est passée sous la ligne MIN pendant le pelage : la soudure présente probablement un manque (canal, pli, zone mal soudée). Regardez la bande. Si vous êtes sûr de la mesure, vous pouvez forcer une valeur dans « 3. Résultats ».</p></details>
