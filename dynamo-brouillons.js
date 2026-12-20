@@ -8,7 +8,7 @@
   const CLE = 'dyn.brouillons.v1';
   const lire = () => { try { return JSON.parse(localStorage.getItem(CLE)) || {}; } catch (e) { return {}; } };
   const ecrire = o => { try { localStorage.setItem(CLE, JSON.stringify(o)); } catch (e) { alert('Mémoire du navigateur pleine : brouillon non gardé sur ce poste.'); } };
-  const commence = () => D && D.status === 'brouillon' && (D.groups || []).some(g => (g.tests || []).some(Boolean) || g.serie || g.appareil);
+  const commence = () => D && D.status === 'brouillon' && (!!(D.client || '').trim() || (D.groups || []).some(g => (g.tests || []).some(Boolean) || g.serie || g.appareil));
   const quand = () => new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
   const resume = d => (d.groups || []).map(g => [g.appareil, g.serie && 'SN ' + g.serie, g.echantillon && 'éch. ' + g.echantillon].filter(Boolean).join(' ')).filter(Boolean).join(' · ');
   const nbBandelettes = d => (d.groups || []).reduce((n, g) => n + (g.tests || []).filter(Boolean).length, 0);
@@ -22,6 +22,14 @@
     ecrire(l);
   }
   function retirerLocal(id) { const l = lire(); if (l[id]) { delete l[id]; ecrire(l); } }
+
+  /* Un test commencé n'est jamais remplacé sans copie : avant d'ouvrir un autre test (GMAO, fichier, lien d'un test),
+     il est mis dans les brouillons du poste, même si aucune bandelette n'est encore mesurée. */
+  const quitterOrig = confirmLeave;
+  confirmLeave = function () {
+    if (commence()) { try { garderLocal(); } catch (e) { console.warn(e); } return true; }
+    return quitterOrig.apply(this, arguments);
+  };
 
   async function mettreEnBrouillon({ silencieux = false } = {}) {
     if (D.status !== 'brouillon') { if (!silencieux) alert('Seul un test pas encore mis en attente de signature peut être mis en brouillon.'); return false; }
