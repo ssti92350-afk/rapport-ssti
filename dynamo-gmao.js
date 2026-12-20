@@ -125,7 +125,7 @@ async function enregistrer(){
     if(D.gmao&&D.gmao.id){rows=await api('tests_dynamometriques?id=eq.'+D.gmao.id+'&select=id,numero,updated_at',{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify(body)});}
     if(!rows||!rows.length){rows=await api('tests_dynamometriques?select=id,numero,updated_at',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(body)});}
     const r=rows&&rows[0];if(!r)throw new Error('Réponse vide de la GMAO');
-    D.gmao={id:r.id,numero:r.numero,maj:r.updated_at,statut:D.status};saveLocal();return true;
+    D.gmao={id:r.id,numero:r.numero,maj:r.updated_at,statut:D.status};saveLocal();clearTimeout(minuteur);minuteur=null;return true;
   }catch(e){lastErr=e.code==='42P01'||e.code==='PGRST205'?'La GMAO n\'a pas encore la mise à jour « 0090 tests dynamométriques ».':e.message;return Object.assign(new Error(lastErr),{code:e.code})}
   finally{busy=false;renderSide()}
 }
@@ -191,15 +191,22 @@ addEventListener('online',()=>viderFileDrive());
 /* ---------- Branchements dans l'application ---------- */
 // Garde locale sans envoi (évite une boucle avec l'envoi automatique).
 const saveStateOrig=saveState;const saveLocal=()=>saveStateOrig();
+/* Copie dans la GMAO : au plus une fois toutes les 3 minutes pendant la saisie (VAL : pas de sauvegarde permanente qui ralentit le PC).
+   Envoi immédiat seulement aux moments utiles : mise en brouillon, mise en attente, signature, Actualiser, écran fermé ou mis en veille. */
+const GMAO_INTERVALLE=3*60*1000;
 let minuteur=null;
+async function envoyerCopie(){clearTimeout(minuteur);minuteur=null;
+  if(!D.gmao||!D.gmao.id||(D.status==='valide'&&D.gmao.statut==='valide'))return; // test validé : rien à renvoyer (verrouillé par la GMAO)
+  if(typeof saveNow==='function')saveNow();
+  const avant=D.gmao.statut;const ok=await enregistrer();
+  if(ok!==true&&ok&&ok.code==='42501'){alert(ok.message);try{await ouvrirTest(D.gmao.id,{demander:false})}catch(e){}}
+  else if(ok===true&&avant!==D.status)render()}
 saveState=function(){saveStateOrig();
-  // Dossier déjà dans la GMAO : chaque modification y part quelques secondes plus tard (reprise sur un autre poste).
+  // Dossier déjà dans la GMAO : la copie part au plus tard 3 minutes après la première modification non envoyée.
   if(!D.gmao||!D.gmao.id||(!SESS&&!IN_FRAME))return;
-  clearTimeout(minuteur);minuteur=setTimeout(async()=>{
-    if(!D.gmao||!D.gmao.id||(D.status==='valide'&&D.gmao.statut==='valide'))return; // test validé : rien à renvoyer (verrouillé par la GMAO)
-    const avant=D.gmao.statut;const ok=await enregistrer();
-    if(ok!==true&&ok&&ok.code==='42501'){alert(ok.message);try{await ouvrirTest(D.gmao.id,{demander:false})}catch(e){}}
-    else if(ok===true&&avant!==D.status)render()},2500)};
+  if(!minuteur)minuteur=setTimeout(envoyerCopie,GMAO_INTERVALLE)};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&minuteur)envoyerCopie()});
+addEventListener('pagehide',()=>{if(minuteur)envoyerCopie()});
 
 // Clients : liste de la GMAO ; machines du client et n° de série proposés.
 const viewParamOrig=viewParam;
@@ -413,5 +420,5 @@ render();
   if(id&&/^[0-9a-f-]{36}$/i.test(id)&&(!D.gmao||D.gmao.id!==id)){try{await ouvrirTest(id)}catch(e){alert(e.message)}}
 })();
 // Accès pour les autres modules (brouillons).
-window.DYN_GMAO={enregistrer,ouvrirTest,api,connecte:()=>!!(SESS||IN_FRAME)};
+window.DYN_GMAO={enregistrer,envoyerCopie,enAttente:()=>!!minuteur,ouvrirTest,api,connecte:()=>!!(SESS||IN_FRAME)};
 })();

@@ -38,23 +38,25 @@ header.top .nav-ar:disabled{opacity:.4;cursor:default}
     if (tab === 'help') return;
     try { localStorage.setItem(POS, JSON.stringify({ did: D.id, selId, tab, slot: activeSlot, y: scrollMain(), at: Date.now() })); } catch (e) { /* mémoire pleine : sans gravité */ }
   }
-  function toutEnregistrer() { try { saveState(); } catch (e) { /* rien */ } noterPosition(); }
+  function toutEnregistrer() { try { saveNow(); } catch (e) { /* rien */ } noterPosition(); }
 
   /* ---------- Annuler / Rétablir ---------- */
-  let passe = [], futur = [], cur = null, minut = null, applique = false;
-  const lire = () => ({ json: JSON.stringify(D), did: D.id, status: D.status, selId, tab, slot: activeSlot });
+  let passe = [], futur = [], cur = null, applique = false;
+  /* Le dossier n'est mis en texte qu'une fois par enregistrement (regroupé toutes les 3 s), et ce texte sert aussi au retour arrière. */
+  const lire = j => ({ json: j || JSON.stringify(D), did: D.id, status: D.status, selId, tab, slot: activeSlot });
   function peindre() {
     const off = enCours();
     bA.disabled = off || !passe.length; bR.disabled = off || !futur.length;
   }
-  function noter() {
-    clearTimeout(minut); minut = null;
+  function noter(j) {
     if (applique || enCours()) return;
-    const s = lire();
+    const s = lire(j);
     /* Autre dossier, ou dossier qui change de statut (mise en attente, signature, réouverture) : on repart de zéro,
        pour ne jamais défaire une signature ou un envoi par une simple flèche. */
     if (!cur || s.did !== cur.did || s.status !== cur.status) { passe = []; futur = []; cur = s; return peindre(); }
-    if (s.json === cur.json) { cur = { ...cur, selId: s.selId, tab: s.tab, slot: s.slot }; return; }
+    /* Seule la copie GMAO a changé (n° et date d'envoi) : ce n'est pas une modification à annuler. */
+    const sansGmao = j => j.replace(/"gmao":\{[^{}]*\}/, '');
+    if (s.json === cur.json || sansGmao(s.json) === sansGmao(cur.json)) { cur = { ...cur, json: s.json, selId: s.selId, tab: s.tab, slot: s.slot }; return; }
     passe.push(cur); if (passe.length > MAX) passe.shift(); futur = []; cur = s; peindre();
   }
   function remettre(s) {
@@ -65,12 +67,12 @@ header.top .nav-ar:disabled{opacity:.4;cursor:default}
       if (D.groups.some(g => g.id === s.selId)) selId = s.selId; else if (!D.groups.some(g => g.id === selId)) selId = D.groups[0]?.id || null;
       if (s.tab && s.tab !== 'help') tab = s.tab;
       if (Number.isInteger(s.slot)) activeSlot = s.slot;
-      saveState(); render();
+      saveNow(); render();
     } finally { applique = false; }
   }
   function aller(de, vers, quoi) {
     if (enCours()) return;
-    if (minut) noter();
+    if (saveT) saveNow();
     if (!de.length) return;
     vers.push(cur); cur = de.pop(); remettre(cur); peindre(); noterPosition();
     toast(quoi);
@@ -89,13 +91,8 @@ header.top .nav-ar:disabled{opacity:.4;cursor:default}
     ev.preventDefault(); z ? annuler() : retablir();
   });
 
-  /* Chaque enregistrement du dossier devient un point de retour (regroupé : une saisie = un retour). */
-  const ss = saveState;
-  saveState = function () {
-    const r = ss.apply(this, arguments);
-    if (!applique) { clearTimeout(minut); minut = setTimeout(noter, 500); }
-    return r;
-  };
+  /* Chaque enregistrement du dossier (regroupé 3 s après la dernière modification) devient un point de retour. */
+  addEventListener('dyn-saved', e => { if (!applique) noter(e.detail); });
   const rd = render;
   render = function () { const r = rd.apply(this, arguments); peindre(); noterPosition(); return r; };
   const rm = renderMain;
@@ -132,7 +129,7 @@ header.top .nav-ar:disabled{opacity:.4;cursor:default}
     bU.disabled = true; bU.innerHTML = '⟳<span class="nav-t"> Mise à jour…</span>';
     try {
       const G = window.DYN_GMAO;
-      if (G && G.connecte() && D.gmao && D.gmao.id && D.status === 'brouillon') await Promise.race([G.enregistrer(), new Promise(ok => setTimeout(ok, 4000))]);
+      if (G && G.connecte() && D.gmao && D.gmao.id && D.status === 'brouillon' && G.enAttente()) await Promise.race([G.envoyerCopie(), new Promise(ok => setTimeout(ok, 4000))]);
     } catch (e) { /* le test reste sur le poste */ }
     try {
       const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
