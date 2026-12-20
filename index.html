@@ -1201,14 +1201,15 @@ function buildPdf(){
   {const G=$('garantie').checked;open(nn(),'Type de rapport');fields([['Type de machine',t.nom],['N° de rapport (RI)',riVal()+(G?' – sous garantie':'')],["Date d'intervention",fmtD(v('date'))],["Lieu d'intervention",$('surSite').checked?'Sur site client':'En atelier'],...(G?[["Rapport d'origine (garantie)",v('garRi')]]:[])],G?5:4);close()}
   open(nn(),'Client');fields([['Client',v('client')],['Contact',v('contact')],['Adresse',v('adresse')],['Code postal / Ville',v('cpville')]],4);close();
   open(nn(),'Information machine');fields([['Fabricant',v('fab')],['Modèle',v('modele')],['N° de série',v('sn')],...(type==='bac'?[["N° d'inventaire",v('inv')]]:[]),['Version software',v('soft')],['Date de fabrication',v('dfab')],['Compteur',v('compteur')]],type==='bac'?4:3);close();
-  open(nn(),'Équipement de mesure utilisé');const used=EQ.filter(e=>sel.has(e.id));
+  const RENOV=typeof isRenov==='function'&&isRenov();
+  if(!RENOV){open(nn(),'Équipement de mesure utilisé');const used=EQ.filter(e=>sel.has(e.id));
   if(!used.length){doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(150);doc.text('Aucun appareil sélectionné',IX,y+4);y+=7}
   used.forEach((e,i)=>{pageCheck(11);if(i){doc.setDrawColor(...LINE);doc.line(IX,y,IX+IW,y)}
     doc.setFont('helvetica','bold');doc.setFontSize(9.5);doc.setTextColor(...FG);doc.text(e.n,IX,y+4.6);
     /* Bac à ultrasons : type d'appareil et n° de série seulement (ni n° de certificat, ni validité) */
     doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...MUTED);doc.text(type==='bac'?`Sn° ${e.s}`:`Sn° ${e.s}  ·  cert. n° ${e.c}`,IX,y+8.6);
     if(e.e&&type!=='bac'){const s=status(e);pill(s.txt,s.k,IX+IW,y+3)}y+=11});
-  close();
+  close()}
   const GAR=$('garantie').checked;
   open(nn(),'Demande formulée');fields([['Défaut signalé',v('defSig')],['Défaut constaté',v('defCons')],...(GAR?[['Intervention sous garantie','OUI']]:[])],GAR?3:2);
   {const dl=DEFS.filter(d=>String(d.t||'').trim());if(dl.length)fields(dl.map(d=>[DEF_LBL[d.o]||DEF_LBL.client,d.t.trim()]),1)}close();
@@ -1224,11 +1225,15 @@ function buildPdf(){
     else cols.forEach(([lb,tx])=>{pageCheck(10);doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(...NAVY);doc.text(lb,IX,y+3);y+=5;
       doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(...FG);doc.splitTextToSize(tx||'—',IW-4).forEach(l=>{pageCheck(5);doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(...FG);doc.text(l,IX+2,y+3.5);y+=4.6});y+=2});
     close()}
-  t.sections.forEach(([nom,set,items],si)=>{if(rubMasq(nom))return;open(nn(),nom);items.forEach((i,k)=>qcm(i+((vRange(i)||{}).att?` (attendu : ${vRange(i).att.replace(/≥\s*/g,'mini ').replace(/≤\s*/g,'maxi ')})`:''),set,choices[type+'|'+i],k===0,vRange(i)?{v:choices['v|'+type+'|'+i],i}:null));
-    othList(si).forEach(o=>{const v=choices[othKey(si,o.id)],tx=(o.txt||'').trim();if(!o.name.trim()&&!v&&!tx)return;qcm(o.name.trim()||'(ligne sans intitulé)',set,v,!items.length);
+  t.sections.forEach(([nom,set,items0],si)=>{if(rubMasq(nom))return;
+    /* Rénovation : une ligne laissée vide n'est pas imprimée (ni la rubrique si elle est entièrement vide) */
+    const items=RENOV?items0.filter(i=>choices[type+'|'+i]):items0;
+    if(RENOV&&!items.length&&!othList(si).some(o=>o.name.trim()&&choices[othKey(si,o.id)]))return;
+    open(nn(),nom);items.forEach((i,k)=>qcm(i+((vRange(i)||{}).att?` (attendu : ${vRange(i).att.replace(/≥\s*/g,'mini ').replace(/≤\s*/g,'maxi ')})`:''),set,choices[type+'|'+i],k===0,vRange(i)?{v:choices['v|'+type+'|'+i],i}:null));
+    othList(si).forEach(o=>{const v=choices[othKey(si,o.id)],tx=(o.txt||'').trim();if(!o.name.trim()&&!v&&!tx)return;if(RENOV&&!v)return;qcm(o.name.trim()||'(ligne sans intitulé)',set,v,!items.length);
       if(tx){doc.setFont('helvetica','italic');doc.setFontSize(8.5);const tl=doc.splitTextToSize(tx,IW-4);pageCheck(tl.length*3.8+2);doc.setTextColor(...MUTED);doc.text(tl,IX+3,y+1.6,{lineHeightFactor:1.25});y+=tl.length*3.8+2}});close()});
-  /* Relevés : unité après la valeur, tolérance dans le libellé, un encadré par emballage */
-  const S=MES[type],lab=l=>l.replace(/ \(([^)]*)\)/,(m,g)=>{const tol=g.split(',').map(s=>s.trim()).filter(s=>s.includes('±'));return tol.length?` (${tol.join(', ')})`:''});
+  /* Relevés : unité après la valeur, tolérance dans le libellé, un encadré par emballage (aucun relevé en rénovation) */
+  if(!RENOV){const S=MES[type],lab=l=>l.replace(/ \(([^)]*)\)/,(m,g)=>{const tol=g.split(',').map(s=>s.trim()).filter(s=>s.includes('±'));return tol.length?` (${tol.join(', ')})`:''});
   const withU=(val,u)=>{if(choices.mesNA)return 'N/A';val=(val||'').trim();return val?(u&&!val.toLowerCase().endsWith(u.toLowerCase())?`${val} ${u}`:val):''};
   open(nn(),'Relevés de mesures'+(choices.mesNA?' – non applicable':S.emb.length>1?` – ${S.emb.length} ${(t.bloc||'emballage').toLowerCase()}s`:''));
   const com=t.champs.map((c,i)=>c[3]&&c[5]!=='cache'?[lab(c[0]),withU(S.com[i],c[2])]:null).filter(Boolean);if(com.length)fields(com,4);
@@ -1237,7 +1242,7 @@ function buildPdf(){
     pageCheck(Math.ceil(ps.length/4)*15+12);const y0=y;
     doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(...NAVY);doc.text(`${t.bloc||'Emballage'} ${b+1}`+((vals[0]||(t.blocNum&&vals[t.blocNum]))?' – '+[vals[0],t.blocNum&&vals[t.blocNum]?'n° '+vals[t.blocNum]:''].filter(Boolean).join(' '):''),IX+3,y+5.2);y+=8;
     fields(ps,4,IX+3,IW-6);y+=0.5;doc.setDrawColor(...LINE);doc.roundedRect(IX,y0,IW,y-y0,1.6,1.6,'S');y+=3});
-  y-=1;close();
+  y-=1;close()}
   open(nn(),'Remarques / divers');doc.setFont('helvetica','normal');doc.setFontSize(9.5);
   blocRiche(v('rem'));
   close();
@@ -1327,12 +1332,14 @@ function valReport(){const t=TYPES[type],S=MES[type],miss=[],warn=[];
   [['client','Client'],['modele','Modèle'],['sn','N° de série'],['date',"Date d'intervention"]].forEach(([id,l])=>{if(!$(id).value.trim())miss.push(l)});
   if(!choices.conforme)miss.push('Conformité de l\'appareil');
   if(!$('surSite').checked)warn.push('Intervention en atelier : la case « Intervention sur site client » n\'est pas cochée (pas de déplacement sur la facture). Cochez-la si vous étiez chez le client.');
-  const nr=[];t.sections.forEach(([nom,set,items],si)=>{if(rubMasq(nom))return;items.forEach(i=>{if(!choices[type+'|'+i])nr.push(i);if(vRange(i)){const mv=choices['v|'+type+'|'+i],r=vRange(i);if(!mv)warn.push(`Valeur non saisie : ${i}`);else if(vOut(i,mv))warn.push(`Valeur hors tolérance (${r.att||(r.min+' à '+r.max+' '+r.u)}) : ${mv} ${r.u} – ${i}`)}});
-    othList(si).forEach(o=>{const v=choices[othKey(si,o.id)];if(!o.name.trim()&&(v||(o.txt||'').trim()))warn.push('Une ligne ajoutée n\'a pas d\'intitulé');else if(o.name.trim()&&!v)nr.push(o.name.trim())})});
+  const RENOV=typeof isRenov==='function'&&isRenov();
+  if(RENOV&&!t.sections.some(([nom,,items],si)=>!rubMasq(nom)&&(items.some(i=>choices[type+'|'+i])||othList(si).some(o=>choices[othKey(si,o.id)]))))warn.push('Rénovation : aucune pièce ni contrôle visuel renseigné');
+  const nr=[];t.sections.forEach(([nom,set,items],si)=>{if(rubMasq(nom))return;items.forEach(i=>{if(!choices[type+'|'+i]&&!RENOV)nr.push(i);if(vRange(i)){const mv=choices['v|'+type+'|'+i],r=vRange(i);if(!mv)warn.push(`Valeur non saisie : ${i}`);else if(vOut(i,mv))warn.push(`Valeur hors tolérance (${r.att||(r.min+' à '+r.max+' '+r.u)}) : ${mv} ${r.u} – ${i}`)}});
+    othList(si).forEach(o=>{const v=choices[othKey(si,o.id)];if(!o.name.trim()&&(v||(o.txt||'').trim()))warn.push('Une ligne ajoutée n\'a pas d\'intitulé');else if(o.name.trim()&&!v&&!RENOV)nr.push(o.name.trim())})});
   if(nr.length)warn.push(`${nr.length} point(s) de contrôle non renseigné(s) : ${nr.slice(0,6).join(', ')}${nr.length>6?'…':''}`);
-  if(!sel.size)warn.push('Aucun appareil de mesure sélectionné');
+  if(!sel.size&&!RENOV)warn.push('Aucun appareil de mesure sélectionné');
   const exp=EQ.filter(e=>sel.has(e.id)&&status(e).k==='bad');if(exp.length)warn.push('Appareil utilisé avec certificat expiré : '+exp.map(e=>e.n).join(', '));
-  if(!choices.mesNA&&!S.emb.some(r=>r.some((v,i)=>i>0&&t.champs[i]&&t.champs[i][0]!==LOT_EMB&&v&&String(v).trim())))warn.push('Aucun relevé de mesure saisi');
+  if(!RENOV&&!choices.mesNA&&!S.emb.some(r=>r.some((v,i)=>i>0&&t.champs[i]&&t.champs[i][0]!==LOT_EMB&&v&&String(v).trim())))warn.push('Aucun relevé de mesure saisi');
   if(type==='defil'&&!choices.mesNA){const vi=t.champs.findIndex(c=>c[0]===VIT_DEF);if(vi>=0)S.emb.forEach((r,b)=>{if(vitOut(b,r[vi]))warn.push(`Vitesse hors tolérance (emballage ${b+1}) : ${r[vi]} m/min mesurés pour une consigne de ${fmtN(vCons(b))} m/min (±10 %)`)})}
   if(!pads[0].used)warn.push('Signature du technicien absente');
   if(!pads[1].used&&!$('cliNA').checked)warn.push('Signature du client absente');
@@ -3808,6 +3815,7 @@ paint();
 .renov-box input{width:20px;height:20px;flex:none;margin-top:1px;accent-color:var(--accent)}
 .renov-box b{display:block}.renov-box small{opacity:.75}
 .renov-box.on{border-color:var(--accent);background:var(--accent-soft)}
+body.renov .eq-sec,body.renov .mes-sec{display:none!important}
 </style>
 <script>
 /* ===== Thermosoudeuse impulsion : rénovation d'un jeu de mâchoires / jeu de barres =====
@@ -3817,21 +3825,27 @@ paint();
 (()=>{
 const RNOM='Rénovation jeu de mâchoires / jeu de barres';
 const RITEMS=['Téflon supérieur','Téflon inférieur','Résistance de chauffe supérieure','Résistance de chauffe inférieure'];
+const VNOM='Contrôle visuel du jeu de mâchoires / jeu de barres',VITEMS=['Contrôle visuel avant rénovation','Contrôle visuel après rénovation'];
 const imp=TYPES.impul;if(!imp)return;
 const ORIG=imp.sections.map(x=>x[0]);
 if(!imp.sections.some(x=>x[0]===RNOM))imp.sections.push([RNOM,'chk',RITEMS]);
+if(!imp.sections.some(x=>x[0]===VNOM))imp.sections.push([VNOM,'cna',VITEMS]);
+const RN=[RNOM,VNOM];
 const TITRE=imp.titre,TITRE_R='RÉNOVATION JEU DE MÂCHOIRES / JEU DE BARRES – THERMOSOUDEUSE IMPULSION';
 const on=()=>!!choices['impul|renov'];
 window.isRenov=()=>type==='impul'&&on();
 /* Rubriques visibles selon le mode */
 const rm=rubMasq;
-rubMasq=function(nom,tt){const t=tt||type;if(t==='impul'){if(nom===RNOM)return !on();if(on()&&ORIG.includes(nom))return true}return rm(nom,tt)};
-const modeCache=nom=>type==='impul'&&(nom===RNOM?!on():on()&&ORIG.includes(nom));
-function boxHTML(){const o=on();return `<label class="renov-box${o?' on':''}" for="renovChk"><input type="checkbox" id="renovChk" ${o?'checked':''}><span><b>Rénovation de jeu de mâchoires / jeu de barres</b><small>${o?'Seules les pièces rénovées sont à remplir (téflons, résistances de chauffe, autres pièces à ajouter). Pas de préventif à planifier.':'À cocher quand seul le jeu de mâchoires / jeu de barres est rénové.'}</small></span></label>`}
+rubMasq=function(nom,tt){const t=tt||type;if(t==='impul'){if(RN.includes(nom))return !on();if(on()&&ORIG.includes(nom))return true}return rm(nom,tt)};
+const modeCache=nom=>type==='impul'&&(RN.includes(nom)?!on():on()&&ORIG.includes(nom));
+function boxHTML(){const o=on();return `<label class="renov-box${o?' on':''}" for="renovChk"><input type="checkbox" id="renovChk" ${o?'checked':''}><span><b>Rénovation de jeu de mâchoires / jeu de barres</b><small>${o?'Seules les pièces rénovées et le contrôle visuel avant / après sont à remplir. Pas de relevés ni d’appareil de mesure, pas de préventif à planifier. Une ligne laissée vide n’apparaît pas sur le PDF.':'À cocher quand seul le jeu de mâchoires / jeu de barres est rénové.'}</small></span></label>`}
 const rt=renderType;
 renderType=function(){imp.titre=on()?TITRE_R:TITRE;imp.titreRap=on()?"RAPPORT D'INTERVENTION – RÉNOVATION":undefined;
   rt.apply(this,arguments);
-  if(type!=='impul')return;
+  const R=type==='impul'&&on();document.body.classList.toggle('renov',R);
+  const eq=$('eqList')&&$('eqList').closest('section');if(eq)eq.classList.add('eq-sec');
+  if(type!=='impul'){try{renumber()}catch(e){}return}
+  {const mb=$('mesBody');if(mb)mb.closest('section').classList.add('mes-sec')}
   document.querySelectorAll('#dyn section.rub-masq[data-si]').forEach(sec=>{const s=imp.sections[+sec.dataset.si];if(s&&modeCache(s[0]))sec.remove()});
   $('dyn').insertAdjacentHTML('afterbegin',boxHTML());
   if(typeof renumber==='function')try{renumber()}catch(e){}};
