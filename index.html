@@ -299,6 +299,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding-top:4px}
   <div class="bar-act"><button class="btn btn-ghost" id="btnReset" type="button">Nouveau rapport</button>
   <button class="btn btn-ghost btn-ar" id="btnAnnuler" type="button" disabled title="Annuler la dernière modification (Ctrl+Z)" aria-label="Annuler la dernière modification">↶<span class="apx-t"> Annuler</span></button>
   <button class="btn btn-ghost btn-ar" id="btnRetablir" type="button" disabled title="Rétablir la modification annulée (Ctrl+Y)" aria-label="Rétablir la modification annulée">↷<span class="apx-t"> Rétablir</span></button>
+  <button class="btn btn-ghost btn-ar" id="btnActu" type="button" title="Enregistrer, prendre la dernière version de l'application et recharger" aria-label="Actualiser">⟳<span class="apx-t"> Actualiser</span></button>
   <button class="btn btn-ghost" id="btnApercu" type="button" title="Voir le rapport complet tel qu'il sera imprimé, avant de le valider" aria-label="Aperçu du rapport">👁<span class="apx-t"> Aperçu</span></button>
   <button class="btn btn-main" id="btnPdf" type="button">Générer le PDF</button></div>
   <button class="btn btn-ghost" id="btnQuit" type="button" title="Se déconnecter de la GMAO et arrêter" aria-label="Déconnexion"><svg class="pwr" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.05 6.05a8 8 0 1 0 9.9 0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M12 2.5v9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span class="quit-t"> Déconnexion</span></button>
@@ -3466,6 +3467,24 @@ document.addEventListener('keydown',ev=>{if(!(ev.ctrlKey||ev.metaKey)||ev.altKey
   if(!z&&!y)return;const t=ev.target;if(t!==document.body&&(!t.closest('main')||t.closest(HORS)))return;
   ev.preventDefault();z?annuler():retablir()});
 (function debut(){if(draftReady)setTimeout(noter,400);else setTimeout(debut,100)})();
+})();
+</script>
+<script>
+/* ===== Actualiser (⟳) et reprise à l'endroit où l'on était =====
+   Le rapport en cours est déjà enregistré sur l'appareil à chaque saisie et à la fermeture.
+   On garde en plus la position dans la page, pour revenir au même endroit à la réouverture. */
+(()=>{const POS='ssti_position';
+const noterPos=()=>{if(!draftReady)return;try{localStorage.setItem(POS,JSON.stringify({y:Math.round(scrollY),at:Date.now()}))}catch(e){}};
+let t=null;addEventListener('scroll',()=>{clearTimeout(t);t=setTimeout(noterPos,300)},{passive:true});
+addEventListener('pagehide',noterPos);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')noterPos()});
+{const cd=clearDraft;clearDraft=async function(){try{localStorage.removeItem(POS)}catch(e){}return cd.apply(this,arguments)}}
+(function revenir(){if(!draftReady)return setTimeout(revenir,100);let p=null;try{p=JSON.parse(localStorage.getItem(POS))}catch(e){}
+  let b=null;try{b=JSON.parse(localStorage.getItem('ssti_brouillon'))}catch(e){}
+  if(p&&p.y>0&&draftHasContent(b))setTimeout(()=>scrollTo(0,p.y),120)})();
+const B=$('btnActu');B.onclick=async()=>{B.disabled=true;
+  try{await Promise.race([saveDraft(),new Promise(ok=>setTimeout(ok,4000))])}catch(e){}noterPos();
+  try{const reg='serviceWorker' in navigator?await navigator.serviceWorker.getRegistration():null;if(reg)await Promise.race([reg.update(),new Promise(ok=>setTimeout(ok,4000))])}catch(e){}
+  location.reload()};
 })();
 </script>
 <style>
