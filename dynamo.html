@@ -61,7 +61,11 @@ table.t th{white-space:normal;font-size:12px;color:var(--muted);font-weight:600}
 .slot.active{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-2)}
 .slot .thumb{height:60px}
 .live{font-size:34px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
-.status{display:inline-flex;align-items:center;gap:6px;font-size:13px}
+.status{display:inline-flex;align-items:center;gap:10px;font-size:17px;font-weight:700;padding:7px 16px;border-radius:999px;background:#f2f4f7;color:#475467;border:2px solid #d0d5dd}
+.status .dot{width:16px;height:16px}
+.status:has(.dot.on){background:#e7f6ec;color:#0a6b2e;border-color:#22a447}
+.status:has(.dot.on) .dot{box-shadow:0 0 0 4px rgba(34,164,71,.2)}
+.status:has(.dot.rec){background:#fdecec;color:#b42318;border-color:#e03131}
 .dot{width:9px;height:9px;border-radius:50%;background:#bbb}
 .dot.on{background:#22a447} .dot.rec{background:#e03131;animation:bl 1s infinite}
 @keyframes bl{50%{opacity:.3}}
@@ -513,7 +517,7 @@ function viewAcq(g){
     <div style="margin-left:auto;text-align:right"><div class="small muted">Force instantanée</div><div class="live" id="liveV">${Number.isFinite(ACQ.live)?fmt(ACQ.live):'–'} <span style="font-size:16px;font-weight:500">N</span></div></div>
   </div>
   ${(!usbOK&&ACQ.src==='usb')||(!serOK&&ACQ.src==='serial')?`<div class="note" style="margin-top:12px">Ce navigateur ne permet pas l'accès ${ACQ.src==='usb'?'USB':'série'}. Utilisez <b>Google Chrome</b> ou <b>Microsoft Edge</b> (PC ou Mac).</div>`:''}
-  ${ACQ.src==='usb'?`<p class="small muted" style="margin:10px 0 0">Sur Mac, le dynamomètre est reconnu directement. Sur PC Windows, si le dynamomètre n'apparaît pas dans la liste, suivez l'aide illustrée <a href="#" id="helpUsb">« Brancher le dynamomètre »</a> (PC Windows et Mac).</p>`:''}
+  ${ACQ.src==='usb'?`<p class="small muted" style="margin:10px 0 0">Après « Connecter », le dynamomètre s'appelle <b>« Appareil de Nidec Copal inconnu »</b> dans la fenêtre de Chrome : cliquez sur cette ligne, puis sur <b>Connexion</b>. S'il n'apparaît pas dans la liste, suivez l'aide illustrée <a href="#" id="helpUsb">« Brancher le dynamomètre »</a> (PC Windows et Mac).</p>`:''}
   </div>
   <div class="card">
     <div class="row" style="margin-bottom:10px"><h3 style="margin:0;margin-right:auto">Test ${activeSlot+1} — ${esc(g.appareil||'soudeuse')}</h3>
@@ -636,7 +640,7 @@ class ToriemonUSB{
     if(silent&&!mem)throw new Error('aucun appareil mémorisé');
     if(mem)this.dev=mem;
     else{try{this.dev=await navigator.usb.requestDevice({filters:[{vendorId:VID,productId:PID}]})}
-      catch(e){if(e&&e.name==='NotFoundError'&&confirm("Le dynamomètre Shimpo (USB 07CE:012C) n'a pas été choisi ou n'est pas visible.\n\nOK = afficher tous les appareils USB\nAnnuler = arrêter")){this.dev=await navigator.usb.requestDevice({filters:[]})}else throw e}}
+      catch(e){if(e&&e.name==='NotFoundError'&&confirm("Le dynamomètre Shimpo (« Appareil de Nidec Copal inconnu », USB 07CE:012C) n'a pas été choisi ou n'est pas visible.\n\nOK = afficher tous les appareils USB\nAnnuler = arrêter")){this.dev=await navigator.usb.requestDevice({filters:[]})}else throw e}}
     await this.dev.open();
     if(!this.dev.configuration)await this.dev.selectConfiguration(1);
     let ifc=null,ep=null;
