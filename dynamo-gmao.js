@@ -98,19 +98,19 @@ async function rapportsMachine(serie){const k=sn(serie);if(!k||GM.rapports[k]||e
 function ligne(){
   const groupes=D.groups||[];
   // Une entrée par machine (n° de série, sinon modèle) : ses échantillons A, B, C… avant / après stérilisation.
-  // Un seul « Forfait test dynamométrique » par machine, quel que soit le nombre d'échantillons.
   const parMachine=new Map();
   groupes.forEach(g=>{const r=groupResults(g);const f=r.done.length?r.done.reduce((s,x)=>s+(x.mean||0),0)/r.done.length:NaN;
     const cle=sn(g.serie)||('M:'+norm(g.appareil));
     let m=parMachine.get(cle);
-    if(!m){m={modele:g.appareil||'',numero_serie:g.serie||'',type:g.type,rapport_id:null,rapport_numero:null,facturer:false,date:null,echantillons:[]};parMachine.set(cle,m)}
+    if(!m){m={modele:g.appareil||'',numero_serie:g.serie||'',type:g.type,rapport_id:null,rapport_numero:null,facturer:false,date:null,echantillons:[],_avant:0,_apres:0};parMachine.set(cle,m)}
     if(g.interLinked&&g.interRef&&!m.rapport_numero){m.rapport_numero=g.interRef;m.rapport_id=g.interRid||null}
-    if(g.forfait!==false)m.facturer=true;
+    if(g.forfait!==false){m.facturer=true;(g.sterilise?m._apres++:m._avant++)}
     const d=frVersIso(g.date);if(d&&(!m.date||d<m.date))m.date=d;
     m.echantillons.push({echantillon:g.echantillon||'',sterilise:!!g.sterilise,materiau:g.materiau||'',complet:!!r.complete,conforme:r.complete?!!r.ok:null,largeur_mm:fin(r.meanW),force_moy:fin(f),bandelettes:r.done.length});
   });
-  const machines=[...parMachine.values()].map(m=>{const e=m.echantillons;
-    return {...m,complet:e.length>0&&e.every(x=>x.complet),conforme:e.every(x=>x.complet)?e.every(x=>x.conforme):null}});
+  // Un test dynamométrique facturé (90 € HT) = 3 échantillons : une série avant stérilisation, une autre après.
+  const machines=[...parMachine.values()].map(({_avant,_apres,...m})=>{const e=m.echantillons;
+    return {...m,forfaits:Math.ceil(_avant/3)+Math.ceil(_apres/3),complet:e.length>0&&e.every(x=>x.complet),conforme:e.every(x=>x.complet)?e.every(x=>x.conforme):null}});
   const dyn=groupes.map(g=>g.eq&&g.eq.force).find(x=>x&&x.serial)||null;
   const dates=machines.map(m=>m.date).filter(Boolean).sort();
   const donnees={...D};delete donnees.gmao;

@@ -1,7 +1,7 @@
 /* ===== Tests dynamométriques : échantillons A, B, C… avant / après stérilisation =====
    Une ligne « Soudeuses / échantillons » = un échantillon d'une machine (5 bandelettes = courbes 1 à 5),
    avant stérilisation ou après stérilisation (case « Matériau stérilisé »).
-   Test habituel d'une machine : échantillons A, B et C avant stérilisation, puis A, B et C après stérilisation.
+   Un test dynamométrique (un forfait, 90 € HT) = 3 échantillons A, B, C ; avant et après stérilisation = deux tests.
    « ＋ Échantillon suivant » reprend toute la saisie de l'échantillon affiché (machine, réglages, matériau, appareils de mesure,
    rapport d'intervention lié) avec la lettre suivante ; « ＋ Après stérilisation » fait de même pour la série après stérilisation.
    Le rapport réglementaire n'est pas modifié ; la lettre et l'état apparaissent dans la liste, les titres et le rapport visuel. */
@@ -41,7 +41,8 @@ const viewParamOrig=viewParam;
 viewParam=function(g){
   const h=viewParamOrig(g);
   const champ=`<label class="f"><span>Échantillon (5 bandelettes)</span><select data-k="echantillon"><option value="">—</option>${[...LETTRES].map(l=>`<option ${g.echantillon===l?'selected':''}>${l}</option>`).join('')}</select></label>`;
-  return h.replace(`<h3>Matériau d'emballage</h3><div class="grid g4">`,`<h3>Matériau d'emballage</h3><div class="grid g4">${champ}`);
+  return h.replace(`<h3>Matériau d'emballage</h3><div class="grid g4">`,`<h3>Matériau d'emballage</h3><div class="grid g4">${champ}`)
+    .replace(/(<input type="checkbox" data-k="forfait"[^>]*>[^<]*)<\/label>/,'$1 <span class="small muted">— un test facturé = 3 échantillons (A, B, C), compté à part avant et après stérilisation</span></label>');
 };
 
 const visualOrig=visualHTML;
