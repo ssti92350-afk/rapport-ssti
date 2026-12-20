@@ -462,7 +462,7 @@ function viewParam(g){
     ${fld(g,'dommages','Dommages au matériau (nb)','inputmode="numeric"')}
   </div></div>
   <div class="card"><h3>Appareils de mesure utilisés</h3><div class="grid g4">
-   ${EQK.map(([k,lab])=>`<label class="f"><span>${lab}</span><select data-eq="${k}"><option value="">—</option>${(S.park[k]||[]).map(x=>`<option value="${esc(x.serial)}" ${g.eq&&g.eq[k]&&g.eq[k].serial===x.serial?'selected':''}>${esc((x.name?x.name+' · ':'')+'SN '+x.serial+(x.cal?' · cal. '+x.cal:''))}</option>`).join('')}${g.eq&&g.eq[k]&&!(S.park[k]||[]).some(x=>x.serial===g.eq[k].serial)?`<option selected value="${esc(g.eq[k].serial)}">SN ${esc(g.eq[k].serial)}</option>`:''}</select></label>`).join('')}
+   ${EQK.map(([k,lab])=>`<label class="f"><span>${lab}</span><select data-eq="${k}"><option value="">— Non utilisé —</option>${(S.park[k]||[]).map(x=>`<option value="${esc(x.serial)}" ${g.eq&&g.eq[k]&&g.eq[k].serial===x.serial?'selected':''}>${esc((x.name?x.name+' · ':'')+'SN '+x.serial+(x.cal?' · cal. '+x.cal:''))}</option>`).join('')}${g.eq&&g.eq[k]&&!(S.park[k]||[]).some(x=>x.serial===g.eq[k].serial)?`<option selected value="${esc(g.eq[k].serial)}">SN ${esc(g.eq[k].serial)}</option>`:''}</select></label>`).join('')}
   </div><p class="small muted" style="margin:6px 0 0">Liste des appareils à gérer dans <a href="#" data-park>Paramètres</a>. ${'Les choix sont repris automatiquement pour la soudeuse suivante'}${'; si le test est relié à une intervention déjà saisie, ses appareils sont repris.'}</p></div>
   <div class="card"><h3>Intervention et facturation</h3>
   <label class="chk"><input type="checkbox" data-k="interLinked" ${g.interLinked?'checked':''}> Relier ce test à un rapport d'intervention client</label>
@@ -809,6 +809,8 @@ function visualHTML(g){
   const R=groupResults(g),imp=g.type==='impulsion',thr=minForceFor(g),ok=b=>`<span class="chip ${b?'ok':'ko'}">${b?'OK':'n.OK'}</span>`;
   const maxs=R.done.map(r=>r.max),scale=Math.max(6,...maxs)*1.1;
   const ins=S.instruments;
+  // Rapport visuel : seuls les appareils de mesure réellement utilisés (ex. test chez le client sans thermocouple).
+  const utilises=Object.keys(ins).filter(k=>eqOf(g,k).serial);
   const crit=[
     ['EN 868-5:2019-03 et DIN 58953-7: largeur moyenne minimale de la bande de scellage >6 mm',fmt(R.meanW,1)+' mm',R.okWidth],
     ['EN 868-5:2019-03 et DIN 58953-7: déviation de la température  < ±5°C',R.okTemp?'Oui':'Non',R.okTemp],
@@ -845,9 +847,9 @@ function visualHTML(g){
   <h5>Résultats selon DIN 58953-7 et EN 868-5</h5>
   <table class="wrap">${crit.map(c=>`<tr><td>${esc(c[0])}</td><td style="white-space:nowrap">${c[1]}</td><td style="width:14mm">${ok(c[2])}</td></tr>`).join('')}</table>
   ${g.interLinked&&(g.interRef||g.interUrl)?`<div class="inter"><b style="color:#1f5fbf">🔧 Rapport d'intervention (${esc(g.interType||'')}) associé</b><span>${g.interRef?'N° '+esc(g.interRef):''}${g.interDate?' du '+esc(g.interDate):''}</span>${g.interUrl?`<a href="${esc(g.interUrl)}">${esc(g.interUrl)}</a>`:''}</div>`:''}
-  <table style="margin-top:3mm"><tr><th>Appareils de mesure utilisés</th>${Object.values(ins).map(x=>`<th>${esc(x.label)}</th>`).join('')}</tr>
-   <tr><td>Numéro de série de l'appareil:</td>${Object.keys(ins).map(k=>`<td>${esc(eqOf(g,k).serial)}</td>`).join('')}</tr>
-   <tr><td>prochaine calibration:</td>${Object.keys(ins).map(k=>`<td>${esc(eqOf(g,k).cal)}</td>`).join('')}</tr></table>
+  ${utilises.length?`<table style="margin-top:3mm"><tr><th>Appareils de mesure utilisés</th>${utilises.map(k=>`<th>${esc(ins[k].label)}</th>`).join('')}</tr>
+   <tr><td>Numéro de série de l'appareil:</td>${utilises.map(k=>`<td>${esc(eqOf(g,k).serial)}</td>`).join('')}</tr>
+   <tr><td>prochaine calibration:</td>${utilises.map(k=>`<td>${esc(eqOf(g,k).cal)}</td>`).join('')}</tr></table>`:''}
   <div class="legal">Ce certificat confirme que la soudeuse et/ou les bandes de scellage, qui sont fabriqués avec le matériau d'emballage cité, ont été vérifiés selon les chapitres nommés de EN 868-5:2019-03 et DIN 58953-7:2010-05. Les résultats sont nommés dans les tableaux en haut. (OK= arrivé avec succès, n.OK= échoué, n.a.= pas applicable) Les appareils de mesure, qui ont été utilisés, sont calibrés chaque année. Nous vous recommandons une validation par an.<br>Toutes les mesures et les entrées ci-dessus sont valables au moment de la vérification!</div>
   <div class="sign"><div>Date:<b>${esc(g.date)}</b></div><div>Vérificateur:<b>${esc(g.verificateur)}</b></div><div>Signature:<b>${signHTML('max-height:13mm;display:block')||'&nbsp;'}</b></div></div>
   </div>`;

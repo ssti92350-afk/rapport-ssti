@@ -113,7 +113,7 @@
         let t = sp && sp.querySelector('.sz-t');
         if (sp && !t) { t = document.createElement('i'); t.className = 'sz-t'; t.style.fontStyle = 'normal'; sp.appendChild(t); }
         if (t) {
-          const txt = { req: 'à remplir', ok: r === 'opt' ? '✓' : '✓ rempli', pre: 'à vérifier', opt: 'facultatif' }[etat];
+          const txt = etat === 'opt' && k.startsWith('eq:') ? 'non utilisé' : { req: 'à remplir', ok: r === 'opt' ? '✓' : '✓ rempli', pre: 'à vérifier', opt: 'facultatif' }[etat];
           t.textContent = txt; t.className = 'sz-t t-' + etat;
         }
       }
