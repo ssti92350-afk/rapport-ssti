@@ -3514,6 +3514,15 @@ const B=$('btnActu');B.onclick=async()=>{B.disabled=true;
 .apx-q{align-items:center}.apx-qt{font-size:13.5px}
 @media (max-width:520px){.apx-q{flex-wrap:wrap!important}.apx-qt{flex-basis:100%}}
 .fx-flash{outline:3px solid var(--accent);outline-offset:3px;border-radius:6px}
+/* ===== En-tête : titre + n° de RI + état du brouillon sur une seule ligne ===== */
+.bar-title small{overflow-wrap:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar-title small:empty{display:none}
+@media (min-width:761px){
+  .bar-title{flex:1 1 100%;display:flex;align-items:baseline;gap:0 10px;white-space:nowrap;min-width:0}
+  .bar-title small{display:inline;flex:0 1 auto;min-width:0}
+  .bar-title small::before{content:"·";margin-right:10px;opacity:.6}
+  #barRi{flex:none;font-weight:600;opacity:.95}
+}
 </style>
 <script>
 /* ===== Recherche de rapports : bouton « 🔍 Rechercher » en haut à droite =====
