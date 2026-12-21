@@ -138,3 +138,27 @@
   const claimAvant = USBDevice.prototype.claimInterface;
   USBDevice.prototype.claimInterface = function (n) { if (ACQ.drv && ACQ.drv.dev === this) ACQ.drv.ifc = n; return claimAvant.apply(this, arguments); };
 })();
+
+/* Dynamomètre éteint, rallumé, débranché ou rebranché pendant que l'appli est ouverte :
+   la connexion est libérée proprement, puis reprise toute seule dès qu'il revient (plus besoin de débrancher le câble). */
+(() => {
+  if (!('usb' in navigator)) return;
+  const estDyn = d => d && d.vendorId === 0x07CE && d.productId === 0x012C;
+  const msg = t => { const b = document.getElementById('banner'); if (b) { b.className = 'banner warn'; b.innerHTML = t; } };
+  navigator.usb.addEventListener('disconnect', async e => {
+    const drv = ACQ.drv;
+    if (!drv || !drv.dev || drv.dev !== e.device) return;
+    drv.running = false;
+    try { if (ACQ.rec) { ACQ.series = false; await stopRec(false); } } catch (x) { /* rien */ }
+    ACQ.drv = null; ACQ.live = NaN;
+    if (tab === 'acq') renderMain(); renderSide();
+    msg('🔌 Le dynamomètre a été éteint ou débranché. Rallumez-le : la connexion reprendra toute seule.');
+  });
+  navigator.usb.addEventListener('connect', async e => {
+    if (!estDyn(e.device) || ACQ.drv || ACQ.src !== 'usb') return;
+    await new Promise(r => setTimeout(r, 800)); // laisser le dynamomètre démarrer
+    if (ACQ.drv) return;
+    const ok = await connectDrv(G(), true);
+    if (ok) msg('✅ Dynamomètre retrouvé et reconnecté.');
+  });
+})();
