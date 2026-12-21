@@ -21,11 +21,16 @@ header.top .nav-ar:disabled{opacity:.4;cursor:default}
     b.id = id; b.type = 'button'; b.className = 'nav-ar'; b.title = titre; b.setAttribute('aria-label', lib); b.innerHTML = txt;
     return b;
   };
-  const bA = bouton('btnAnnuler', '↶', 'Annuler la dernière modification (Ctrl+Z)', 'Annuler la dernière modification');
-  const bR = bouton('btnRetablir', '↷', 'Rétablir la modification annulée (Ctrl+Y)', 'Rétablir la modification annulée');
-  const bU = bouton('btnActualiser', '⟳<span class="nav-t"> Actualiser</span>', 'Enregistrer, prendre la dernière version de l\'application et recharger', 'Actualiser');
-  bU.className = '';
-  h1.after(bA, bR, bU);
+  // Les boutons sont écrits dans dynamo.html (toujours visibles) ; on les crée seulement s'ils manquent.
+  let bA = $('#btnAnnuler'), bR = $('#btnRetablir'), bU = $('#btnActualiser');
+  if (!bA || !bR || !bU) {
+    bA = bouton('btnAnnuler', '↶', 'Annuler la dernière modification (Ctrl+Z)', 'Annuler la dernière modification');
+    bR = bouton('btnRetablir', '↷', 'Rétablir la modification annulée (Ctrl+Y)', 'Rétablir la modification annulée');
+    bU = bouton('btnActualiser', '⟳<span class="nav-t"> Actualiser</span>', 'Enregistrer, prendre la dernière version de l\'application et recharger', 'Actualiser');
+    bU.className = '';
+    if (h1) h1.after(bA, bR, bU);
+  }
+  bU.onclick = null; bU.removeAttribute('onclick');
 
   function toast(t) {
     let n = $('#dynToast'); if (!n) { n = document.createElement('div'); n.id = 'dynToast'; n.setAttribute('role', 'status'); document.body.appendChild(n); }
