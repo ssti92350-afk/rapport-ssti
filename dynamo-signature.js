@@ -19,12 +19,16 @@
       : `<div class="card" id="zoneSign" style="padding:12px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;border:2px dashed #b7c0cf">
            <b>✍ Signature</b><span class="small muted" style="flex:1;min-width:220px">Signez dans le cadre ou collez une image de signature. Elle sera mise sur ${n > 1 ? `les <b>${n} rapports</b> de ce dossier` : 'ce rapport'}${connecte() ? ', et vous pourrez l\'apposer aussi sur les autres tests en attente de signature' : ''}.</span>
            <button class="primary" id="zoneSignBtn">✍ Signer le rapport</button></div>`;
-    return h.replace('<div class="stack">', '<div class="stack">' + zone);
+    const exp = connecte() && D.client
+      ? `<div class="card" style="padding:12px;display:flex;gap:14px;align-items:center;flex-wrap:wrap"><b>📤 Envoyer</b><span class="small muted" style="flex:1;min-width:220px">Tous les tests validés de <b>${esc(D.client)}</b> dans un seul PDF (choix des documents possible), à enregistrer ou à envoyer au client ou aux commerciaux.</span><button id="exportClient">📤 Enregistrer sous / envoyer (PDF)</button></div>`
+      : '';
+    return h.replace('<div class="stack">', '<div class="stack">' + zone + exp);
   };
   const bindRepAvant = bindRep;
   bindRep = function (g) {
     const r = bindRepAvant.apply(this, arguments);
     const b = document.getElementById('zoneSignBtn'); if (b) b.onclick = () => openSign();
+    const e = document.getElementById('exportClient'); if (e) e.onclick = () => G_().exporterClient(D.client);
     return r;
   };
 

@@ -434,13 +434,74 @@ renderSide=function(){renderSideCli.apply(this,arguments);
   if(locked())ct.disabled=true;
 };
 
+/* ---------- Enregistrer sous / envoyer en PDF tous les tests validés d'un client (VAL, 21/12/2026) ----------
+   Un seul PDF : pour chaque test validé du client, chaque échantillon (rapport réglementaire puis rapport visuel), signature comprise.
+   « Enregistrer sous… » (fenêtre d'enregistrement de Chrome quand elle est permise, sinon téléchargement) ou « Envoyer »
+   (partage de l'appareil : e-mail, messagerie…), pour l'envoyer en une fois au client ou aux commerciaux.
+   Ouvert par le bouton « 📤 PDF du client » de l'onglet Rapport, ou depuis la GMAO (lien ?exporter=<client>). */
+const nomFichier=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,'').toUpperCase();
+async function testsValidesClient(client){
+  const rows=await api('tests_dynamometriques?select=id,numero,statut,donnees,updated_at,date_test&client=eq.'+encodeURIComponent(client)+'&order=date_test.asc.nullslast,numero.asc&limit=200')||[];
+  return {valides:rows.filter(r=>r.statut==='valide'&&r.donnees&&r.donnees.groups),autres:rows.filter(r=>r.statut!=='valide').length};
+}
+/* Documents d'un test validé : un par échantillon qui a des mesures (rapport réglementaire + rapport visuel). */
+function documentsClient(valides){const l=[];
+  valides.forEach(r=>(r.donnees.groups||[]).forEach(g=>{if(!g.tests||!g.tests.some(Boolean))return;
+    l.push({r,g,lib:[r.numero,g.appareil,g.serie&&'SN '+g.serie,g.echantillon&&'éch. '+g.echantillon,g.sterilise?'après stérilisation':'avant stérilisation',g.materiau].filter(Boolean).join(' · ')})}));return l}
+async function pdfDocuments(client,docs,surAvancement){
+  // Les pages sont préparées avec chaque test chargé tour à tour, puis le test en cours est remis tel quel.
+  const courant=D,pages=[],numeros=[];
+  try{for(const x of docs){D={...x.r.donnees,status:'valide',gmao:{id:x.r.id,numero:x.r.numero}};if(!numeros.includes(x.r.numero))numeros.push(x.r.numero);pages.push(reportHTML(x.g),visualHTML(x.g))}}
+  finally{D=courant}
+  if(surAvancement)surAvancement(`Préparation du PDF : ${pages.length} pages…`);
+  const bytes=await pdfDesPages(pages,`Tests dynamométriques ${client} (${numeros.join(', ')})`);
+  const nom=`Tests-dynamometriques_${nomFichier(client)}_${new Date().toISOString().slice(0,10)}.pdf`;
+  return {fichier:new File([bytes],nom,{type:'application/pdf'}),numeros};
+}
+async function enregistrerSous(f){
+  if(window.showSaveFilePicker){try{const h=await showSaveFilePicker({suggestedName:f.name,types:[{description:'PDF',accept:{'application/pdf':['.pdf']}}]});const w=await h.createWritable();await w.write(f);await w.close();return true}
+    catch(e){if(e&&e.name==='AbortError')return false}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);return true;
+}
+async function exporterClient(client){
+  client=String(client||'').trim();if(!client)return alert('Indiquez d\'abord le client du test.');
+  let d=document.getElementById('dlgExport');
+  if(!d){d=document.createElement('dialog');d.id='dlgExport';d.style.maxWidth='640px';document.body.append(d)}
+  d.innerHTML=`<div class="dh"><h2 style="font-size:18px">📤 Tests de ${esc(client)} en PDF</h2><button data-x>Fermer</button></div><p id="exEtat" class="small">Lecture des tests validés dans la GMAO…</p><div id="exListe"></div><div id="exBtns" class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px"></div>`;
+  d.querySelector('[data-x]').onclick=()=>d.close();if(!d.open)d.showModal();
+  const etat=d.querySelector('#exEtat'),liste=d.querySelector('#exListe'),btns=d.querySelector('#exBtns');
+  try{if(!SESS&&!IN_FRAME)throw new Error('Connectez-vous à la GMAO pour rassembler les tests du client.');
+    const {valides,autres}=await testsValidesClient(client);const docs=documentsClient(valides);
+    if(!docs.length)throw new Error(`Aucun test validé (signé) avec des mesures pour « ${client} ».`+(autres?` ${autres} test(s) pas encore signé(s).`:''));
+    etat.innerHTML=`<b>${docs.length} document(s)</b> dans ${valides.length} test(s) validé(s). Tout est coché : décochez ceux à ne pas envoyer.${autres?`<br><span class="muted">${autres} test(s) pas encore signé(s) non proposé(s).</span>`:''}`;
+    liste.innerHTML=`<div class="small" style="margin:6px 0"><a href="#" id="exTous">tout cocher</a> · <a href="#" id="exAucun">tout décocher</a></div>
+      <div style="max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px">${docs.map((x,i)=>`<label class="chk small"><input type="checkbox" data-doc="${i}" checked> ${esc(x.lib)}</label>`).join('')}</div>`;
+    const coche=v=>e=>{e.preventDefault();liste.querySelectorAll('[data-doc]').forEach(c=>c.checked=v)};
+    liste.querySelector('#exTous').onclick=coche(true);liste.querySelector('#exAucun').onclick=coche(false);
+    const bouton=()=>{btns.innerHTML='<button class="primary" id="exMake">Créer le PDF</button>';btns.querySelector('#exMake').onclick=faire};
+    const faire=async()=>{
+      const choisis=[...liste.querySelectorAll('[data-doc]:checked')].map(c=>docs[+c.dataset.doc]);
+      if(!choisis.length)return alert('Cochez au moins un document.');
+      btns.innerHTML='';etat.textContent='Préparation du PDF…';
+      try{const {fichier,numeros}=await pdfDocuments(client,choisis,t=>etat.textContent=t);
+        etat.innerHTML=`<b>PDF prêt</b> : ${choisis.length} document(s) de ${esc(numeros.join(', '))}.<br><span class="muted">${esc(fichier.name)} · ${Math.round(fichier.size/1024)} Ko</span>`;
+        btns.innerHTML=`<button class="primary" id="exSave">💾 Enregistrer sous…</button>${navigator.canShare&&navigator.canShare({files:[fichier]})?'<button id="exShare">📤 Envoyer (e-mail…)</button>':''}<button id="exRe">Changer la sélection</button>`;
+        btns.querySelector('#exSave').onclick=()=>enregistrerSous(fichier);
+        const sh=btns.querySelector('#exShare');if(sh)sh.onclick=()=>navigator.share({files:[fichier],title:fichier.name,text:`Tests dynamométriques ${client}`}).catch(()=>{});
+        btns.querySelector('#exRe').onclick=()=>{etat.textContent='Cochez les documents à envoyer, puis « Créer le PDF ».';bouton()};
+      }catch(e){etat.textContent=e.message||String(e);bouton()}
+    };
+    bouton();
+  }catch(e){etat.textContent=e.message||String(e)}
+}
 /* ---------- Démarrage ---------- */
 if(GM.clients.length||GM.park.length)fusionner();
 render();
 (async()=>{await chargerGmao().catch(()=>{});viderFileDrive();chargerEqRapports();
   const id=new URLSearchParams(location.search).get('test');
   if(id&&/^[0-9a-f-]{36}$/i.test(id)&&(!D.gmao||D.gmao.id!==id)){try{await ouvrirTest(id)}catch(e){alert(e.message)}}
+  const ex=new URLSearchParams(location.search).get('exporter');if(ex)exporterClient(ex);
 })();
 // Accès pour les autres modules (brouillons).
-window.DYN_GMAO={enregistrer,envoyerCopie,enAttente:()=>!!minuteur,ouvrirTest,api,connecte:()=>!!(SESS||IN_FRAME),peutSigner:()=>GM.canSign,rangerDansDrive,saveLocal};
+window.DYN_GMAO={enregistrer,envoyerCopie,enAttente:()=>!!minuteur,ouvrirTest,api,connecte:()=>!!(SESS||IN_FRAME),peutSigner:()=>GM.canSign,rangerDansDrive,saveLocal,exporterClient};
 })();
