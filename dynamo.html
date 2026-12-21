@@ -660,7 +660,38 @@ class ToriemonUSB{
     this.ep=this.eps.find(e=>e.type==='interrupt')||this.eps[0];
     this.cb=cb;this.txt='';
     await this.ctrl(0x21,1); // démarrage flux continu
-    this.running=true;this.loop();
+    this.running=true;this.recu=0;this.mode='flux';this.loop();
+    /* Sur le vrai appareil (21/12), le flux continu n'envoie rien : si aucune valeur n'arrive en 1,5 s, on demande
+       les valeurs une par une, comme le bouton « données unitaires » de Toriemon (commande vendeur 0x22, 9 octets). */
+    clearTimeout(this.tSecours);this.tSecours=setTimeout(()=>{if(this.running&&!this.recu)this.sondage()},1500);
+  }
+  /* Lecture d'une valeur à la demande. La réponse commence par 2 octets d'en-tête, puis la valeur en ASCII. */
+  async lireUne(f){
+    const r=await Promise.race([this.dev.controlTransferIn(f,9),new Promise((_,ko)=>setTimeout(()=>ko(new Error('délai dépassé')),700))]);
+    if(r.status!=='ok'||!r.data)throw new Error(r.status||'pas de réponse');
+    const b=new Uint8Array(r.data.buffer,r.data.byteOffset,r.data.byteLength);
+    if(this.onPaquet)this.onPaquet({endpointNumber:'0x'+f.request.toString(16),type:'commande'},b);
+    const m=String.fromCharCode(...b.slice(2)).replace(/[^\x20-\x7e]/g,' ').match(/[+\-]?\s*\d+(?:[.,]\d+)?/);
+    if(!m)throw new Error('réponse illisible');
+    return parseFloat(m[0].replace(/\s/g,'').replace(',','.'));
+  }
+  async sondage(){
+    const n=(this.ep&&this.ep.endpointNumber)||3;
+    const formes=[{requestType:'vendor',recipient:'endpoint',request:0x22,value:0,index:0},
+      {requestType:'vendor',recipient:'endpoint',request:0x22,value:0,index:0x80|n},
+      {requestType:'vendor',recipient:'device',request:0x22,value:0,index:0},
+      {requestType:'vendor',recipient:'device',request:0x2A,value:0,index:0}];
+    let f=null;
+    for(const x of formes){if(!this.running||this.recu)return;
+      try{const v=await this.lireUne(x);f=x;this.cb(v);break}
+      catch(e){if(this.onErreur)this.onErreur('lecture à la demande '+x.recipient+' 0x'+x.request.toString(16)+' index '+x.index+' : '+(e.message||e))}}
+    if(!f){if(this.onErreur)this.onErreur("aucune lecture à la demande n'a répondu");return}
+    this.mode='sondage';this.forme=f;this.rate=S.hz;const pas=1000/S.hz;let echecs=0;
+    if(this.onInfo)this.onInfo('mesures lues à la demande ('+f.recipient+' 0x'+f.request.toString(16)+' index '+f.index+'), '+S.hz+' par seconde');
+    while(this.running){const t0=performance.now();
+      try{this.cb(await this.lireUne(f));echecs=0}
+      catch(e){if(++echecs>=10){if(this.onErreur)this.onErreur('lecture à la demande arrêtée : '+(e.message||e));this.running=false;alert('Le dynamomètre ne répond plus : '+(e.message||e));return}}
+      const reste=pas-(performance.now()-t0);if(reste>0)await new Promise(r=>setTimeout(r,reste));}
   }
   ctrl(request,value){return this.dev.controlTransferOut({requestType:'vendor',recipient:'device',request,value,index:0})}
   loop(){this.actives=this.eps.length;this.eps.forEach(e=>this.loopEp(e))}
@@ -671,7 +702,7 @@ class ToriemonUSB{
         if(r.status==='stall'){if(this.onErreur)this.onErreur('stall sur la voie '+e.endpointNumber);await this.dev.clearHalt('in',e.endpointNumber);continue}
         const b=new Uint8Array(r.data.buffer,r.data.byteOffset,r.data.byteLength);
         if(this.onPaquet)this.onPaquet(e,b);
-        if(b.length)this.lire(b);
+        if(b.length){this.recu++;this.lire(b)}
       }catch(err){
         if(!this.running)return;
         if(this.onErreur)this.onErreur('voie '+e.endpointNumber+' : '+(err.message||err));
@@ -693,7 +724,7 @@ class ToriemonUSB{
     this.txt=this.txt.slice(fin);
   }
   async tare(){await this.ctrl(0x20,0)}
-  async disconnect(){this.running=false;
+  async disconnect(){this.running=false;clearTimeout(this.tSecours);
     try{await this.ctrl(0x21,0)}catch(e){}
     try{if(this.ifc!=null)await this.dev.releaseInterface(this.ifc)}catch(e){}
     try{await this.dev.close()}catch(e){}}

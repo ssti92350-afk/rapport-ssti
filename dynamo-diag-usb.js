@@ -44,6 +44,7 @@
     DG.paquets.push(heure() + '  voie ' + e.endpointNumber + ' (' + e.type + ')  ' + hex(b) + '   |' + asc(b) + '|'); if (DG.paquets.length > 40) DG.paquets.shift();
   };
   P.onErreur = function (t) { note(DG.erreurs, t); };
+  P.onInfo = function (t) { note(DG.ctrl, t); };
 
   /* Rien reçu 3 s après la connexion : on le dit tout de suite, avec le bouton de diagnostic. */
   function surveiller(drv) {
@@ -54,25 +55,27 @@
         const txt = DG.nb ? `Le dynamomètre envoie des données (${DG.nb} paquets) mais l'appli ne sait pas encore les lire.` : 'Connecté, mais le dynamomètre n\'envoie aucune donnée.';
         if (b) { b.className = 'banner warn'; b.innerHTML = `⚠️ ${txt} Cliquez <b>« 🔍 Diagnostic USB »</b> et envoyez une capture de la fenêtre.`; }
       }
-    }, 3000);
+    }, 4000);
   }
 
-  /* Essais sans risque : lectures de commande (vendeur, entrée) et lecture des autres voies d'entrée. */
+  /* Essais sans risque : les lectures que fait Toriemon (FGUSB, commandes vendeur en entrée, longueurs exactes),
+     puis la lecture des autres voies d'entrée. Chaque essai est noté, y compris les délais dépassés. */
   async function essais(drv) {
     const dev = drv.dev; DG.essais = [];
     const lim = (p, ms) => Promise.race([p, new Promise((_, ko) => setTimeout(() => ko(new Error('délai dépassé')), ms))]);
-    for (const recipient of ['device', 'interface']) {
-      for (let req = 0x20; req <= 0x2f; req++) {
-        try {
-          const r = await lim(dev.controlTransferIn({ requestType: 'vendor', recipient, request: req, value: 0, index: recipient === 'interface' ? (drv.ifc ?? 0) : 0 }, 16), 800);
-          const b = r.data ? new Uint8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength) : new Uint8Array();
-          if (r.status !== 'stall' || b.length) note(DG.essais, `IN ${recipient} req 0x${req.toString(16)} → ${r.status} ${hex(b)} |${asc(b)}|`);
-        } catch (e) { /* refus : normal pour la plupart des n° */ }
-      }
+    const n = (drv.ep && drv.ep.endpointNumber) || 3;
+    const lectures = [
+      ['version', 'device', 0x10, 0, 12], ['modèle', 'device', 0x11, 0, 5], ['unité', 'device', 0x12, 0, 4],
+      ['valeur unitaire', 'endpoint', 0x22, 0, 9], ['valeur unitaire', 'endpoint', 0x22, 0x80 | n, 9], ['valeur unitaire', 'device', 0x22, 0, 9],
+      ['valeur affichée', 'device', 0x2a, 0, 9], ['valeur affichée', 'endpoint', 0x2a, 0, 9], ['mode mémoire', 'device', 0x26, 0, 4]];
+    for (const [nom, recipient, request, index, len] of lectures) {
+      const lib = `IN ${recipient} req 0x${request.toString(16)} index ${index} (${nom}, ${len} o)`;
+      try {
+        const r = await lim(dev.controlTransferIn({ requestType: 'vendor', recipient, request, value: 0, index }, len), 1000);
+        const b = r.data ? new Uint8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength) : new Uint8Array();
+        note(DG.essais, `${lib} → ${r.status} ${hex(b)} |${asc(b)}|`);
+      } catch (e) { note(DG.essais, `${lib} → ${e.message || e}`); }
     }
-    // Variante de la commande de démarrage adressée à l'interface (même commande que d'habitude, autre destinataire).
-    try { const r = await lim(dev.controlTransferOut({ requestType: 'vendor', recipient: 'interface', request: 0x21, value: 1, index: drv.ifc ?? 0 }), 800); note(DG.essais, 'OUT interface req 0x21 val 1 → ' + r.status); }
-    catch (e) { note(DG.essais, 'OUT interface req 0x21 val 1 → ' + (e.message || e)); }
     const lues = new Set((drv.eps || [drv.ep]).map(e => e.endpointNumber));
     const autres = [];
     for (const i of dev.configuration.interfaces) for (const a of i.alternates) for (const e of a.endpoints)
@@ -92,6 +95,7 @@
       d.interfaces.forEach(i => i.alt.forEach(a => l.push(`  interface ${i.n}${i.claimed ? ' (réservée par l\'appli)' : ''} alt ${a.alt} classe ${a.classe} : ${a.ep.join(', ') || 'aucune voie'}`)));
     } else l.push('Appareil : pas encore connecté');
     const drv = ACQ.drv;
+    if (drv && drv.mode) l.push('Mode de lecture : ' + (drv.mode === 'sondage' ? 'à la demande (' + (drv.forme ? drv.forme.recipient + ' 0x' + drv.forme.request.toString(16) + ' index ' + drv.forme.index : '') + ')' : 'flux continu'));
     if (drv && drv.eps) l.push('Voies écoutées : ' + drv.eps.map(e => `n°${e.endpointNumber} ${e.type} (${e.packetSize} o)`).join(', '));
     l.push(`Paquets reçus : ${DG.nb} (${DG.octets} octets, ${DG.vides} vides) ; dernier : ${DG.dernier ? Math.round((Date.now() - DG.dernier) / 1000) + ' s' : 'jamais'} ; valeur lue : ${Number.isFinite(ACQ.live) ? ACQ.live : 'aucune'}`);
     l.push('Commandes :', ...(DG.ctrl.length ? DG.ctrl : ['(aucune)']));
