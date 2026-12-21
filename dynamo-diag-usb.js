@@ -29,7 +29,7 @@
   const connectAvant = P.connect;
   P.connect = async function () {
     DG.paquets = []; DG.nb = 0; DG.octets = 0; DG.vides = 0; DG.erreurs = []; DG.ctrl = []; DG.debut = Date.now(); DG.dernier = 0;
-    try { const r = await connectAvant.apply(this, arguments); DG.desc = decrire(this.dev); surveiller(this); return r; }
+    try { const r = await connectAvant.apply(this, arguments); try { DG.desc = decrire(this.dev); } catch (x) { note(DG.erreurs, 'description : ' + (x.message || x)); } surveiller(this); return r; }
     catch (e) { if (this.dev) try { DG.desc = decrire(this.dev); } catch (x) { /* rien */ } note(DG.erreurs, 'connexion : ' + (e.message || e)); throw e; }
   };
   const ctrlAvant = P.ctrl;
@@ -37,22 +37,13 @@
     try { const r = await ctrlAvant.call(this, request, value); note(DG.ctrl, `OUT vendor/device req 0x${request.toString(16)} val ${value} → ${r && r.status}`); return r; }
     catch (e) { note(DG.ctrl, `OUT req 0x${request.toString(16)} val ${value} → ERREUR ${e.message || e}`); throw e; }
   };
-  P.loop = async function () {
-    while (this.running) {
-      try {
-        const r = await this.dev.transferIn(this.ep.endpointNumber, Math.max(9, this.ep.packetSize || 9));
-        if (r.status === 'stall') { note(DG.erreurs, 'stall sur la voie ' + this.ep.endpointNumber); await this.dev.clearHalt('in', this.ep.endpointNumber); continue; }
-        const b = new Uint8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength);
-        DG.nb++; DG.octets += b.length; DG.dernier = Date.now();
-        if (!b.length) { DG.vides++; continue; }
-        DG.paquets.push(heure() + '  ' + hex(b) + '   |' + asc(b) + '|'); if (DG.paquets.length > 40) DG.paquets.shift();
-        for (let o = 0; o + 6 <= b.length; o += 9) {
-          const s = String.fromCharCode(...b.slice(o, o + 6)).replace(/[^\d.+\-]/g, '');
-          const v = parseFloat(s); if (Number.isFinite(v)) this.cb(v);
-        }
-      } catch (e) { if (this.running) { this.running = false; note(DG.erreurs, 'lecture : ' + (e.message || e)); alert('Liaison USB interrompue : ' + (e.message || e)); } }
-    }
+  /* Chaque paquet reçu (toutes voies) et chaque erreur de lecture sont notés. */
+  P.onPaquet = function (e, b) {
+    DG.nb++; DG.octets += b.length; DG.dernier = Date.now();
+    if (!b.length) { DG.vides++; return; }
+    DG.paquets.push(heure() + '  voie ' + e.endpointNumber + ' (' + e.type + ')  ' + hex(b) + '   |' + asc(b) + '|'); if (DG.paquets.length > 40) DG.paquets.shift();
   };
+  P.onErreur = function (t) { note(DG.erreurs, t); };
 
   /* Rien reçu 3 s après la connexion : on le dit tout de suite, avec le bouton de diagnostic. */
   function surveiller(drv) {
@@ -79,9 +70,13 @@
         } catch (e) { /* refus : normal pour la plupart des n° */ }
       }
     }
+    // Variante de la commande de démarrage adressée à l'interface (même commande que d'habitude, autre destinataire).
+    try { const r = await lim(dev.controlTransferOut({ requestType: 'vendor', recipient: 'interface', request: 0x21, value: 1, index: drv.ifc ?? 0 }), 800); note(DG.essais, 'OUT interface req 0x21 val 1 → ' + r.status); }
+    catch (e) { note(DG.essais, 'OUT interface req 0x21 val 1 → ' + (e.message || e)); }
+    const lues = new Set((drv.eps || [drv.ep]).map(e => e.endpointNumber));
     const autres = [];
     for (const i of dev.configuration.interfaces) for (const a of i.alternates) for (const e of a.endpoints)
-      if (e.direction === 'in' && e.endpointNumber !== drv.ep.endpointNumber) autres.push(e);
+      if (e.direction === 'in' && !lues.has(e.endpointNumber)) autres.push(e);
     for (const e of autres) {
       try { const r = await lim(dev.transferIn(e.endpointNumber, e.packetSize || 64), 1500); const b = new Uint8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength); note(DG.essais, `voie ${e.endpointNumber} (${e.type}) → ${hex(b)} |${asc(b)}|`); }
       catch (x) { note(DG.essais, `voie ${e.endpointNumber} (${e.type}) → ${x.message || x}`); }
@@ -97,7 +92,7 @@
       d.interfaces.forEach(i => i.alt.forEach(a => l.push(`  interface ${i.n}${i.claimed ? ' (réservée par l\'appli)' : ''} alt ${a.alt} classe ${a.classe} : ${a.ep.join(', ') || 'aucune voie'}`)));
     } else l.push('Appareil : pas encore connecté');
     const drv = ACQ.drv;
-    if (drv && drv.ep) l.push(`Voie lue : n°${drv.ep.endpointNumber} ${drv.ep.type} (${drv.ep.packetSize} o)`);
+    if (drv && drv.eps) l.push('Voies écoutées : ' + drv.eps.map(e => `n°${e.endpointNumber} ${e.type} (${e.packetSize} o)`).join(', '));
     l.push(`Paquets reçus : ${DG.nb} (${DG.octets} octets, ${DG.vides} vides) ; dernier : ${DG.dernier ? Math.round((Date.now() - DG.dernier) / 1000) + ' s' : 'jamais'} ; valeur lue : ${Number.isFinite(ACQ.live) ? ACQ.live : 'aucune'}`);
     l.push('Commandes :', ...(DG.ctrl.length ? DG.ctrl : ['(aucune)']));
     l.push('Erreurs :', ...(DG.erreurs.length ? DG.erreurs : ['(aucune)']));

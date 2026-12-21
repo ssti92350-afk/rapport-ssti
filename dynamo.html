@@ -643,27 +643,48 @@ class ToriemonUSB{
       catch(e){if(e&&e.name==='NotFoundError'&&confirm("Le dynamomètre Shimpo (« Appareil de Nidec Copal inconnu », USB 07CE:012C) n'a pas été choisi ou n'est pas visible.\n\nOK = afficher tous les appareils USB\nAnnuler = arrêter")){this.dev=await navigator.usb.requestDevice({filters:[]})}else throw e}}
     await this.dev.open();
     if(!this.dev.configuration)await this.dev.selectConfiguration(1);
-    let ifc=null,ep=null;
-    for(const i of this.dev.configuration.interfaces){for(const alt of i.alternates){const e=alt.endpoints.find(e=>e.direction==='in'&&e.type==='interrupt');if(e){ifc=i;ep=e;break}}if(ep)break}
-    if(!ep)throw new Error("Aucune voie de données trouvée sur ce périphérique. Est-ce bien le dynamomètre ?");
+    /* Toutes les voies d'entrée de l'interface sont écoutées (interruption ET bulk) : sur le premier vrai appareil
+       (07CE:012C), l'interface 0 annonce in interrupt n°3, in bulk n°1 et out bulk n°2 ; la voie des mesures reste à confirmer. */
+    let ifc=null,alt=null;
+    for(const i of this.dev.configuration.interfaces){for(const a of i.alternates){if(a.endpoints.some(e=>e.direction==='in')){ifc=i;alt=a;break}}if(ifc)break}
+    if(!ifc)throw new Error("Aucune voie de données trouvée sur ce périphérique. Est-ce bien le dynamomètre ?");
     await this.dev.claimInterface(ifc.interfaceNumber);
-    this.ep=ep;this.cb=cb;
+    this.ifc=ifc.interfaceNumber;
+    this.eps=alt.endpoints.filter(e=>e.direction==='in');
+    this.ep=this.eps.find(e=>e.type==='interrupt')||this.eps[0];
+    this.cb=cb;this.txt='';
     await this.ctrl(0x21,1); // démarrage flux continu
     this.running=true;this.loop();
   }
   ctrl(request,value){return this.dev.controlTransferOut({requestType:'vendor',recipient:'device',request,value,index:0})}
-  async loop(){
+  loop(){this.actives=this.eps.length;this.eps.forEach(e=>this.loopEp(e))}
+  async loopEp(e){
     while(this.running){
       try{
-        const r=await this.dev.transferIn(this.ep.endpointNumber,Math.max(9,this.ep.packetSize||9));
-        if(r.status==='stall'){await this.dev.clearHalt('in',this.ep.endpointNumber);continue}
-        const b=new Uint8Array(r.data.buffer);
-        for(let o=0;o+6<=b.length;o+=9){
-          const s=String.fromCharCode(...b.slice(o,o+6)).replace(/[^\d.+\-]/g,'');
-          const v=parseFloat(s);if(Number.isFinite(v))this.cb(v);
-        }
-      }catch(e){if(this.running){this.running=false;alert('Liaison USB interrompue : '+(e.message||e))}}
+        const r=await this.dev.transferIn(e.endpointNumber,Math.max(9,e.packetSize||64));
+        if(r.status==='stall'){if(this.onErreur)this.onErreur('stall sur la voie '+e.endpointNumber);await this.dev.clearHalt('in',e.endpointNumber);continue}
+        const b=new Uint8Array(r.data.buffer,r.data.byteOffset,r.data.byteLength);
+        if(this.onPaquet)this.onPaquet(e,b);
+        if(b.length)this.lire(b);
+      }catch(err){
+        if(!this.running)return;
+        if(this.onErreur)this.onErreur('voie '+e.endpointNumber+' : '+(err.message||err));
+        if(--this.actives<=0){this.running=false;alert('Liaison USB interrompue : '+(err.message||err))}
+        return;
+      }
     }
+  }
+  /* Format Toriemon : paquets de 9 octets dont 6 ASCII signés. Sinon : texte continu, une valeur par nombre lu. */
+  lire(b){
+    const t=String.fromCharCode(...b);
+    if(b.length%9===0&&/^[\s+\-]?[\d.\s]{4,}/.test(t.slice(0,6))){
+      for(let o=0;o+6<=b.length;o+=9){const v=parseFloat(String.fromCharCode(...b.slice(o,o+6)).replace(/[^\d.+\-]/g,''));if(Number.isFinite(v))this.cb(v)}
+      return;
+    }
+    this.txt=(this.txt+t.replace(/[^\x20-\x7e\r\n]/g,' ')).slice(-200);
+    const re=/([+\-]?\d+(?:[.,]\d+)?)(?=[^\d.,])/g;let m,fin=0;
+    while((m=re.exec(this.txt))){const v=parseFloat(m[1].replace(',','.'));if(Number.isFinite(v))this.cb(v);fin=re.lastIndex}
+    this.txt=this.txt.slice(fin);
   }
   async tare(){await this.ctrl(0x20,0)}
   async disconnect(){this.running=false;try{await this.ctrl(0x21,0)}catch(e){}try{await this.dev.close()}catch(e){}}
