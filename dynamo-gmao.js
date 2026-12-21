@@ -67,8 +67,12 @@ async function chargerGmao(){
   if(pk.status==='fulfilled'&&Array.isArray(pk.value))GM.park=pk.value;
   // Fonction de lecture absente ou en erreur, ou liste vide : lecture directe de la table des équipements de mesure de la GMAO
   // (celle de la page « Équipements de mesure », lisible par les membres).
-  if(!GM.park.length){try{const eq=await api('measurement_equipment?select=id,designation,serial_number,certificate_number,expires_on&order=designation.asc');
-    if(Array.isArray(eq)&&eq.length)GM.park=eq}catch(e){if(pk.status==='rejected')lastErr='Appareils de mesure de la GMAO illisibles : '+((pk.reason&&pk.reason.message)||e.message)}}
+  // Si la liste reste vide, la raison est affichée sous le compteur (fonction et table : nombre de lignes ou erreur).
+  const pourquoi=x=>x.status===false?'erreur '+(x.err.status||'')+' '+(x.err.message||x.err):Array.isArray(x)?x.length+' ligne(s)':'réponse inattendue';
+  GM.parkDiag='';
+  if(!GM.park.length){let tb;try{tb=await api('measurement_equipment?select=id,designation,serial_number,certificate_number,expires_on&order=designation.asc');
+    if(Array.isArray(tb)&&tb.length)GM.park=tb}catch(e){tb={status:false,err:e};if(pk.status==='rejected')lastErr='Appareils de mesure de la GMAO illisibles : '+((pk.reason&&pk.reason.message)||e.message)}
+    if(!GM.park.length)GM.parkDiag='Appareils de mesure de la GMAO non lus — fonction appareils_mesure_tests : '+pourquoi(pk.status==='fulfilled'?pk.value:{status:false,err:pk.reason||{}})+' ; table measurement_equipment : '+pourquoi(tb)+'. Les appareils du formulaire de rapport et des rapports d\'intervention restent proposés.'}
   GM.canSign=sg.status==='fulfilled'?sg.value===true:null;
   GM.migration=pk.status==='fulfilled'||sg.status==='fulfilled';
   GM.ready=true;LS(CACHE,{clients:GM.clients,machines:GM.machines,park:GM.park,at:Date.now()});
@@ -308,6 +312,7 @@ renderSide=function(){renderSideOrig();
   box.innerHTML=co?`<div class="row" style="justify-content:space-between;margin-bottom:6px"><b>☁ GMAO</b>${D.gmao&&D.gmao.numero?`<span class="badge">${esc(D.gmao.numero)}</span>`:''}</div>
      <div class="small muted">${IN_FRAME?'Session de la GMAO':'Connecté : '+esc(SESS.email||'')}${GM.ready?` · ${GM.clients.length} clients, ${GM.park.length} appareils de mesure`:' · chargement…'}${GM.canSign?' · habilité à signer':''}</div>
      ${lastErr?`<div class="small" style="color:var(--ko);margin-top:6px">${esc(lastErr)}</div>`:''}
+     ${GM.ready&&GM.parkDiag?`<div class="small muted" style="margin-top:6px">${esc(GM.parkDiag)}</div>`:''}
      ${Object.keys(fileDrive()).length?`<div class="small" style="margin-top:6px">${Object.keys(fileDrive()).length} PDF en attente de rangement dans le Drive <button id="gmDrv" class="small">Réessayer</button></div>`:''}${D.status==='valide'&&D.gmao&&D.gmao.id?'<button id="gmDrvRe" class="small" style="margin-top:6px">Ranger le PDF dans le Drive</button>':''}
      <div class="stack" style="gap:6px;margin-top:8px">${D.status!=='valide'?`<button id="gmSave" ${busy?'disabled':''}>${busy?'Enregistrement…':D.gmao&&D.gmao.id?'Enregistré dans la GMAO ✓ (mise à jour auto)':'Enregistrer dans la GMAO'}</button>`:''}
      ${!IN_FRAME?'<button id="gmOut" class="small">Se déconnecter</button>':''}</div>`
