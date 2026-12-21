@@ -230,7 +230,7 @@ const DEFAULT_SETTINGS={
   labName:'', labAddress:'', logo:'', reportVersion:'Test dynamométrique soudeuse ver. 6',
   minForce:1.5, tyvekMinForce:1.2, minWidth:6, maxTempDev:5, trimPct:10,
   widthMethod:'continuite', ignoreRun:3, noise:0.1,
-  hz:20, nbPoints:200, trigger:0.1, repStyle:'reg', clients:[], interHistory:{}, signers:[], userName:'', park:null, lastEq:{}, forfaitCode:'', forfaitLabel:'Forfait test dynamométrique', speed:200, nbTests:5, autoStop:true, deviceHz:100, baud:9600,
+  hz:20, nbPoints:200, trigger:0.1, repStyle:'reg', clients:[], interHistory:{}, signers:[], userName:'', park:null, lastEq:{}, forfaitCode:'', forfaitLabel:'Forfait test dynamométrique', speed:200, nbTests:5, autoStop:true, pauseBandelette:true, deviceHz:100, baud:9600,
   instruments:{
     force:{label:'force de scellage', serial:'', cal:''},
     temp:{label:'thermocouple T°c', serial:'', cal:''},
@@ -504,7 +504,7 @@ function bindParam(g){
 }
 
 /* ---------- 2. Acquisition ---------- */
-const ACQ={drv:null,src:'usb',live:NaN,rec:null,timer:null};
+const ACQ={drv:null,src:'usb',live:NaN,rec:null,timer:null,pause:false};
 function viewAcq(g){
   const connected=!!ACQ.drv;
   const usbOK='usb' in navigator, serOK='serial' in navigator;
@@ -526,6 +526,7 @@ function viewAcq(g){
     <div class="row" style="margin-bottom:10px"><h3 style="margin:0;margin-right:auto">Test ${activeSlot+1} — ${esc(g.appareil||'soudeuse')}</h3>
       <span class="small muted">${S.hz} Hz · ${S.nbPoints} points max · départ à ${fmt(S.trigger,1)} N${S.autoStop?' · arrêt auto après rupture':''}</span>
       ${ACQ.rec?`<button id="stop" class="big">■ ${ACQ.rec.armed?'Pause':'Arrêter'}</button>`:
+        ACQ.pause&&connected&&!g.tests[activeSlot]?`<button id="start" class="primary big">▶ Bandelette changée : lancer le test ${activeSlot+1}</button>`:
         `<button id="start" class="primary big" ${connected?'':'disabled'}>▶ ${g.tests[activeSlot]?'Refaire le test '+(activeSlot+1)+' puis continuer':g.tests.some(Boolean)?'Reprendre au test '+(activeSlot+1):'Lancer les tests'}</button>`}</div>
     <div class="info" id="banner" style="margin-bottom:10px;font-size:14px">${bannerHTML()}</div>
     <div class="chart" id="liveChart">${liveChart(g)}</div>
@@ -554,7 +555,7 @@ function bindAcq(g){
   if($('#conn'))$('#conn').onclick=()=>connectDrv(g,false);
   if($('#disc'))$('#disc').onclick=async()=>{ACQ.series=false;await stopRec(false);try{await ACQ.drv.disconnect()}catch(e){}ACQ.drv=null;ACQ.live=NaN;renderMain()};
   $('#tare').onclick=()=>ACQ.drv&&ACQ.drv.tare().catch(e=>alert(e.message||e));
-  if($('#start'))$('#start').onclick=()=>{ACQ.series=true;startRec(g)};
+  if($('#start'))$('#start').onclick=()=>{ACQ.pause=false;ACQ.series=true;startRec(g)};
   if($('#stop'))$('#stop').onclick=()=>{const armed=ACQ.rec&&ACQ.rec.armed;ACQ.series=false;stopRec(!armed)};
   if($('#redo'))$('#redo').onclick=()=>{ACQ.series=false;startRec(g)};
   document.querySelectorAll('[data-slot]').forEach(n=>n.onclick=e=>{if(e.target.closest('[data-clear]')||ACQ.rec)return;activeSlot=+n.dataset.slot;renderMain()});
@@ -588,7 +589,8 @@ function setStatus(){
 function bannerHTML(){
   const R=ACQ.rec;
   if(!ACQ.drv)return `<b>1.</b> Branchez le dynamomètre puis cliquez « Connecter ».`;
-  if(!R)return `Prêt. Cliquez <b>« Lancer les tests »</b> (ou appuyez sur <b>Espace</b>) : les tests s'enchaînent ensuite tout seuls.`;
+  if(!R&&ACQ.pause){const g=G(),f=g.tests.filter(Boolean).length;return `✅ <b>${f} test${f>1?'s':''} enregistré${f>1?'s':''}.</b> Changez la bandelette (le dynamomètre peut bouger, rien n'est enregistré), puis cliquez <b>« ▶ Bandelette changée : lancer le test ${activeSlot+1} »</b> ou appuyez sur <b>Espace</b>.`}
+  if(!R)return S.pauseBandelette!==false?`Prêt. Cliquez <b>« Lancer les tests »</b> (ou appuyez sur <b>Espace</b>). Après chaque bandelette, l'appli se met en pause : changez la bandelette, puis cliquez <b>« Bandelette changée »</b> pour le test suivant.`:`Prêt. Cliquez <b>« Lancer les tests »</b> (ou appuyez sur <b>Espace</b>) : les tests s'enchaînent ensuite tout seuls.`;
   if(R.armed)return `<b>Test ${R.slot+1}</b> — placez l'échantillon ${R.slot+1} et lancez le banc. L'enregistrement démarre dès ${fmt(S.trigger,1)} N.`;
   return `<b>Test ${R.slot+1}</b> — enregistrement en cours… (${R.data.length}/${S.nbPoints} points)`;
 }
@@ -610,11 +612,14 @@ async function stopRec(save){
     if(next>=0)activeSlot=next;
   }
   if(R&&save&&R.data.length>3&&ACQ.series){
+    /* Pause entre deux bandelettes (VAL, 21/12) : changer la bandelette fait bouger le dynamomètre, donc le test suivant
+       n'est armé qu'après « Bandelette changée » (ou Espace). Réglage « pauseBandelette » dans Paramètres. */
+    if(next>=0&&R.g===G()&&S.pauseBandelette!==false){ACQ.series=false;ACQ.pause=true;renderSide();if(tab==='acq')renderMain();return}
     if(next>=0&&R.g===G()){renderSide();if(tab==='acq')renderMain();setTimeout(()=>{if(ACQ.series&&tab==='acq')startRec(R.g)},700);return}
     ACQ.series=false;
     if(next<0&&R.g===G()){beep(2);tab='res';render();return}
   }
-  if(!save)ACQ.series=false;
+  if(!save){ACQ.series=false;ACQ.pause=false}
   if(tab==='acq'){renderSide();renderMain()}
 }
 function beep(n=1){try{const c=new (window.AudioContext||window.webkitAudioContext)();for(let i=0;i<n;i++){const o=c.createOscillator(),gn=c.createGain();o.frequency.value=n>1?1320:880;o.connect(gn);gn.connect(c.destination);gn.gain.value=.08;o.start(c.currentTime+i*.22);o.stop(c.currentTime+i*.22+.15)}}catch(e){}}
@@ -626,7 +631,7 @@ async function connectDrv(g,silent){
 document.addEventListener('keydown',e=>{
   if(tab!=='acq'||e.code!=='Space'||/INPUT|TEXTAREA|SELECT|BUTTON/.test(document.activeElement?.tagName))return;
   e.preventDefault();
-  if(ACQ.rec)stopRec(!ACQ.rec.armed);else if(ACQ.drv){ACQ.series=true;startRec(G())}
+  if(ACQ.rec)stopRec(!ACQ.rec.armed);else if(ACQ.drv){ACQ.pause=false;ACQ.series=true;startRec(G())}
 });
 
 /* ---------- Pilotes d'acquisition ---------- */
@@ -1017,6 +1022,7 @@ function openSettings(focus){
     <label class="f"><span>Vitesse port série (bauds)</span><input data-s="baud" data-n value="${S.baud}"></label>
   </div>
   <label class="chk" style="margin-top:10px"><input type="checkbox" data-s="autoStop" ${S.autoStop?'checked':''}> Arrêt automatique 1,5 s après la rupture complète de la soudure</label>
+  <label class="chk" style="margin-top:6px"><input type="checkbox" data-s="pauseBandelette" ${S.pauseBandelette!==false?'checked':''}> Pause entre deux bandelettes : le test suivant ne démarre qu'après « Bandelette changée » (ou Espace)</label>
   <div class="info" style="margin-top:12px"><b>Connexion du dynamomètre USB</b><br>
    • <b>Mac</b> : branchez le dynamomètre, ouvrez cette page dans Chrome ou Edge, cliquez « Connecter » et choisissez l'appareil.<br>
    • <b>PC Windows</b> : le pilote du logiciel Toriemon réserve le dynamomètre. Pour que le navigateur y accède, installez une seule fois le pilote générique « WinUSB » avec l'outil gratuit <b>Zadig</b> (zadig.akeo.ie) : Options › List All Devices, sélectionnez le dynamomètre (souvent « Unknown Device », USB ID <b>07CE 012C</b>), choisissez WinUSB, « Replace Driver ». Toriemon/Excel ne pourra plus l'utiliser ensuite (réversible en réinstallant le pilote Toriemon).<br>
@@ -1259,7 +1265,7 @@ function viewHelp(){
     cut:`<svg viewBox="0 0 220 110"><rect x="30" y="10" width="160" height="80" rx="4" fill="#fff" stroke="#9aa6b8"/><rect x="30" y="10" width="160" height="16" fill="#2f6fd0" opacity=".25"/>${[0,1,2,3,4].map(i=>`<rect x="${42+i*30}" y="6" width="18" height="90" fill="none" stroke="#d0423b" stroke-dasharray="4 3"/>`).join('')}<text x="51" y="104" font-size="9" text-anchor="middle" fill="#d0423b">15 mm</text><text x="150" y="104" font-size="9" fill="#667085">5 bandes</text></svg>`,
     width:`<svg viewBox="0 0 220 110"><rect x="20" y="30" width="180" height="50" fill="#fff" stroke="#9aa6b8"/><rect x="20" y="42" width="180" height="22" fill="#2f6fd0" opacity=".3"/><path d="M205 42v22M200 42h10M200 64h10" stroke="#d0423b" stroke-width="2"/><text x="150" y="100" font-size="11" fill="#d0423b" text-anchor="middle">ex. 7,5 mm ou 11,5 mm</text><text x="110" y="22" font-size="10" text-anchor="middle" fill="#667085">mesurer au pied à coulisse</text></svg>`,
     clamp:`<svg viewBox="0 0 220 110"><rect x="85" y="4" width="50" height="18" rx="3" fill="#667085"/><rect x="85" y="88" width="50" height="18" rx="3" fill="#667085"/><path d="M110 22v30" stroke="#2f6fd0" stroke-width="5"/><path d="M110 88v-30" stroke="#7fb03a" stroke-width="5"/><rect x="102" y="50" width="16" height="10" fill="#d0423b" opacity=".6"/><text x="125" y="58" font-size="10" fill="#d0423b">soudure</text><path d="M160 30v40" stroke="#333" stroke-width="1.5" marker-end="url(#ar)"/><defs><marker id="ar" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto"><path d="M0 0L8 4L0 8z" fill="#333"/></marker></defs><text x="166" y="54" font-size="9" fill="#333">200 mm/min</text><text x="20" y="18" font-size="9" fill="#667085">face 1</text><text x="20" y="100" font-size="9" fill="#667085">face 2</text></svg>`,
-    run:`<svg viewBox="0 0 220 110"><rect x="10" y="30" width="96" height="40" rx="8" fill="#1f5fbf"/><text x="58" y="55" font-size="12" fill="#fff" text-anchor="middle" font-weight="700">▶ Lancer</text>${[1,2,3,4,5].map(i=>`<circle cx="${110+i*19}" cy="50" r="8" fill="${i<3?'#17803d':i===3?'#e03131':'#cfd6e2'}"/><text x="${110+i*19}" y="54" font-size="9" fill="#fff" text-anchor="middle">${i}</text>`).join('')}<text x="110" y="95" font-size="10" text-anchor="middle" fill="#667085">1 clic : les 5 tests s'enchaînent</text></svg>`,
+    run:`<svg viewBox="0 0 220 110"><rect x="10" y="30" width="96" height="40" rx="8" fill="#1f5fbf"/><text x="58" y="55" font-size="12" fill="#fff" text-anchor="middle" font-weight="700">▶ Lancer</text>${[1,2,3,4,5].map(i=>`<circle cx="${110+i*19}" cy="50" r="8" fill="${i<3?'#17803d':i===3?'#e03131':'#cfd6e2'}"/><text x="${110+i*19}" y="54" font-size="9" fill="#fff" text-anchor="middle">${i}</text>`).join('')}<text x="110" y="95" font-size="10" text-anchor="middle" fill="#667085">Pause entre 2 bandelettes</text></svg>`,
     eye:`<svg viewBox="0 0 220 110"><rect x="20" y="40" width="180" height="30" fill="#2f6fd0" opacity=".25"/><path d="M60 40l6 -14M64 40l-2 -10" stroke="#a15c00" stroke-width="2"/><circle cx="150" cy="55" r="7" fill="none" stroke="#d0423b" stroke-width="2"/><text x="60" y="20" font-size="9" fill="#a15c00" text-anchor="middle">brin défilé</text><text x="150" y="88" font-size="9" fill="#d0423b" text-anchor="middle">irrégularité</text></svg>`
   };
   const step=(n,t,svg,txt,tip)=>`<div class="step"><div class="row" style="gap:10px"><span class="n">${n}</span><h4>${t}</h4></div><div class="ill">${svg}</div><p>${txt}</p>${tip?`<div class="tip">💡 ${tip}</div>`:''}</div>`;
@@ -1289,7 +1295,7 @@ function viewHelp(){
    ${step(2,'Découper 5 bandes de 15 mm',ill.cut,'Découpez 5 bandes de <b>15 mm de large</b> perpendiculaires à la soudure, à des endroits différents de la soudure.','Bien 15 mm : les résultats sont exprimés en N pour 15 mm.')}
    ${step(3,'Mesurer la largeur de soudure',ill.width,'Au pied à coulisse ou au réglet, mesurez la largeur réelle de la soudure, puis saisissez-la dans « mesure externe ».','Valeurs habituelles : environ 7,5 à 8 mm (impulsion), 11,5 à 12 mm (défilement).')}
    ${step(4,'Placer la bande dans les mors',ill.clamp,'Une face du matériau dans le mors du haut, l\'autre dans le mors du bas, avec la soudure au milieu. Le banc tire à 200 mm/min.','Faites une tare (bouton « Tare ») à vide avant de commencer.')}
-   ${step(5,'Lancer la série',ill.run,'Dans « 2. Acquisition », cliquez une seule fois sur <b>Lancer les tests</b>. Démarrez le banc : l\'enregistrement part seul dès 0,1 N et s\'arrête seul après la rupture. Un bip retentit et le test suivant est prêt : remettez une bande et relancez le banc.','Raté ? Cliquez sur la case du test, puis « Refaire le test ».')}
+   ${step(5,'Lancer la série',ill.run,'Dans « 2. Acquisition », cliquez une seule fois sur <b>Lancer les tests</b>. Démarrez le banc : l\'enregistrement part seul dès 0,1 N et s\'arrête seul après la rupture. Un bip retentit et l\'appli se met en pause : changez la bandelette (rien n\'est enregistré pendant ce temps), puis cliquez <b>« Bandelette changée : lancer le test suivant »</b> (ou Espace) et relancez le banc.','Raté ? Cliquez « Effacer » sous le test, puis « Reprendre au test… ». La pause se désactive dans Paramètres.')}
    ${step(6,'Contrôle visuel puis rapport',ill.eye,'Regardez les bandes ouvertes : comptez les brins de papier arrachés de plus de 10 mm et les irrégularités, puis saisissez-les. Ouvrez ensuite « 3. Résultats » puis « 4. Rapport ».','Le résultat global passe au vert si tous les critères sont OK.')}
   </div></div>
 
@@ -1311,7 +1317,7 @@ function viewHelp(){
    <div class="card"><h3>Le parcours</h3><div class="flow">
     <div class="st"><b>Client</b><br><span class="small muted">barre de gauche</span></div><span class="arr">→</span>
     <div class="st"><b>1. Paramètres</b><br><span class="small muted">saisis une seule fois</span></div><span class="arr">→</span>
-    <div class="st"><b>2. Acquisition</b><br><span class="small muted">1 clic, 5 tests enchaînés</span></div><span class="arr">→</span>
+    <div class="st"><b>2. Acquisition</b><br><span class="small muted">5 tests, pause entre bandelettes</span></div><span class="arr">→</span>
     <div class="st"><b>3. Résultats</b><br><span class="small muted">calculés automatiquement</span></div><span class="arr">→</span>
     <div class="st"><b>4. Rapport</b><br><span class="small muted">réglementaire ou visuel</span></div></div></div>
    <div class="card" style="margin-top:12px"><h3>La validation du rapport</h3><div class="flow">
