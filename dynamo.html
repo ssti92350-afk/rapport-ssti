@@ -187,6 +187,9 @@ details.faq p{margin:8px 0 0;color:#3b4456}
 <div class="app">
   <header class="top">
     <h1>Tests dynamométriques de scellage<small>EN 868-5 / DIN 58953-7</small></h1>
+    <button id="btnAnnuler" type="button" class="nav-ar" title="Annuler la dernière modification (Ctrl+Z)" aria-label="Annuler la dernière modification" disabled>↶</button>
+    <button id="btnRetablir" type="button" class="nav-ar" title="Rétablir la modification annulée (Ctrl+Y)" aria-label="Rétablir la modification annulée" disabled>↷</button>
+    <button id="btnActualiser" type="button" title="Enregistrer, prendre la dernière version de l'application et recharger" aria-label="Actualiser" onclick="try{saveNow()}catch(e){}location.reload()">⟳<span class="nav-t"> Actualiser</span></button>
     <button id="btnNew">Nouveau dossier</button>
     <button id="btnOpen">Ouvrir…</button>
     <button id="btnSave">Enregistrer</button>
