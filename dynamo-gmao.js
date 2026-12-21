@@ -448,20 +448,46 @@ async function testsValidesClient(client){
 function documentsClient(valides){const l=[];
   valides.forEach(r=>(r.donnees.groups||[]).forEach(g=>{if(!g.tests||!g.tests.some(Boolean))return;
     l.push({r,g,lib:[r.numero,g.appareil,g.serie&&'SN '+g.serie,g.echantillon&&'éch. '+g.echantillon,g.sterilise?'après stérilisation':'avant stérilisation',g.materiau].filter(Boolean).join(' · ')})}));return l}
-async function pdfDocuments(client,docs,surAvancement){
-  // Les pages sont préparées avec chaque test chargé tour à tour, puis le test en cours est remis tel quel.
-  const courant=D,pages=[],numeros=[];
-  try{for(const x of docs){D={...x.r.donnees,status:'valide',gmao:{id:x.r.id,numero:x.r.numero}};if(!numeros.includes(x.r.numero))numeros.push(x.r.numero);pages.push(reportHTML(x.g),visualHTML(x.g))}}
-  finally{D=courant}
-  if(surAvancement)surAvancement(`Préparation du PDF : ${pages.length} pages…`);
-  const bytes=await pdfDesPages(pages,`Tests dynamométriques ${client} (${numeros.join(', ')})`);
-  const nom=`Tests-dynamometriques_${nomFichier(client)}_${new Date().toISOString().slice(0,10)}.pdf`;
-  return {fichier:new File([bytes],nom,{type:'application/pdf'}),numeros};
+/* Noms de fichiers : un PDF par échantillon nommé comme dans le Drive
+   (date_TD-n°_ÉTABLISSEMENT_MODÈLE_SNxxx_EMBALLAGE_ÉCH_ST|NST_VALIDE.pdf) ; un seul PDF : même convention, valeurs regroupées (date_TD-2026-001_ÉTABLISSEMENT_MODÈLE_SNxxx_ULTRA_A-B-C_NST-ST_VALIDE.pdf) */
+const compactNom=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9]+/g,'').toUpperCase();
+const dateDoc=x=>frVersIso(x.g.date)||String(x.r.date_test||'').slice(0,10)||new Date().toISOString().slice(0,10);
+const nomEchantillon=(client,x)=>[dateDoc(x),nomFichier(x.r.numero)||'TD',nomFichier(client)||'CLIENT',compactNom(x.g.appareil)||'MACHINE','SN'+(compactNom(x.g.serie)||'INCONNU'),nomFichier(x.g.materiau||x.g.fabricant)||'EMBALLAGE',nomFichier(x.g.echantillon).slice(0,4)||'X',x.g.sterilise?'ST':'NST','VALIDE'].join('_')+'.pdf';
+function nomGroupe(client,docs){
+  // Même classement que le Drive, avec les valeurs regroupées : TD-2026-001-002, A-B-C, NST-ST…
+  const uniq=a=>[...new Set(a.filter(Boolean))];
+  const td=uniq(docs.map(x=>nomFichier(x.r.numero)));
+  const numTd=td.length<=1?(td[0]||'TD'):td[0]+'-'+td.slice(1).map(t=>t.split('-').pop()).join('-');
+  const machines=uniq(docs.map(x=>(compactNom(x.g.appareil)||'MACHINE')+'_SN'+(compactNom(x.g.serie)||'INCONNU')));
+  const emb=uniq(docs.map(x=>nomFichier(x.g.materiau||x.g.fabricant)));
+  const ech=uniq(docs.map(x=>nomFichier(x.g.echantillon).slice(0,4))).sort();
+  const st=uniq(docs.map(x=>x.g.sterilise?'ST':'NST')).sort((a,b)=>a==='NST'?-1:1);
+  const dates=docs.map(dateDoc).sort();
+  return [dates[0],numTd,nomFichier(client)||'CLIENT',machines.slice(0,3).join('+')+(machines.length>3?'+'+(machines.length-3)+'-AUTRES':''),emb.join('-')||'EMBALLAGE',ech.join('-')||'X',st.join('-'),'VALIDE'].join('_')+'.pdf';
 }
-async function enregistrerSous(f){
-  if(window.showSaveFilePicker){try{const h=await showSaveFilePicker({suggestedName:f.name,types:[{description:'PDF',accept:{'application/pdf':['.pdf']}}]});const w=await h.createWritable();await w.write(f);await w.close();return true}
+/* Pages d'un document : un seul type de rapport, le rapport visuel (nouveau) par défaut, ou le rapport réglementaire (format actuel). */
+function pagesDocument(x,type){const courant=D;
+  try{D={...x.r.donnees,status:'valide',gmao:{id:x.r.id,numero:x.r.numero}};return [type==='reg'?reportHTML(x.g):visualHTML(x.g)]}finally{D=courant}}
+async function pdfDocuments(client,docs,{type='vis',separe=true}={},surAvancement){
+  const fichiers=[];
+  if(separe){for(let k=0;k<docs.length;k++){const x=docs[k];if(surAvancement)surAvancement(`Préparation des PDF : ${k+1} / ${docs.length}…`);
+      const nom=nomEchantillon(client,x);const bytes=await pdfDesPages(pagesDocument(x,type),nom.replace(/\.pdf$/,''));
+      fichiers.push(new File([bytes],nom,{type:'application/pdf'}))}}
+  else{if(surAvancement)surAvancement(`Préparation du PDF : ${docs.length} pages…`);
+    const nom=nomGroupe(client,docs);const pages=docs.flatMap(x=>pagesDocument(x,type));
+    fichiers.push(new File([await pdfDesPages(pages,nom.replace(/\.pdf$/,''))],nom,{type:'application/pdf'}))}
+  return fichiers;
+}
+async function enregistrerSous(fichiers){
+  if(fichiers.length===1&&window.showSaveFilePicker){const f=fichiers[0];try{const h=await showSaveFilePicker({suggestedName:f.name,types:[{description:'PDF',accept:{'application/pdf':['.pdf']}}]});const w=await h.createWritable();await w.write(f);await w.close();return true}
     catch(e){if(e&&e.name==='AbortError')return false}}
-  const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);return true;
+  // Plusieurs PDF : choix d'un dossier quand le navigateur le permet (chaque fichier y est écrit avec son nom), sinon téléchargements.
+  if(fichiers.length>1&&window.showDirectoryPicker){try{const dir=await showDirectoryPicker({mode:'readwrite'});
+      for(const f of fichiers){const h=await dir.getFileHandle(f.name,{create:true});const w=await h.createWritable();await w.write(f);await w.close()}
+      alert(`${fichiers.length} PDF enregistrés dans « ${dir.name} ».`);return true}
+    catch(e){if(e&&e.name==='AbortError')return false}}
+  for(const f of fichiers){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);await new Promise(r=>setTimeout(r,400))}
+  return true;
 }
 async function exporterClient(client){
   client=String(client||'').trim();if(!client)return alert('Indiquez d\'abord le client du test.');
@@ -473,8 +499,11 @@ async function exporterClient(client){
   try{if(!SESS&&!IN_FRAME)throw new Error('Connectez-vous à la GMAO pour rassembler les tests du client.');
     const {valides,autres}=await testsValidesClient(client);const docs=documentsClient(valides);
     if(!docs.length)throw new Error(`Aucun test validé (signé) avec des mesures pour « ${client} ».`+(autres?` ${autres} test(s) pas encore signé(s).`:''));
-    etat.innerHTML=`<b>${docs.length} document(s)</b> dans ${valides.length} test(s) validé(s). Tout est coché : décochez ceux à ne pas envoyer.${autres?`<br><span class="muted">${autres} test(s) pas encore signé(s) non proposé(s).</span>`:''}`;
-    liste.innerHTML=`<div class="small" style="margin:6px 0"><a href="#" id="exTous">tout cocher</a> · <a href="#" id="exAucun">tout décocher</a></div>
+    etat.innerHTML=`<b>${docs.length} document(s)</b> dans ${valides.length} test(s) validé(s). Tout est coché : décochez ceux à ne pas envoyer. Par défaut : nouveau rapport, un PDF par échantillon.${autres?`<br><span class="muted">${autres} test(s) pas encore signé(s) non proposé(s).</span>`:''}`;
+    liste.innerHTML=`<div class="grid g2" style="gap:8px;margin:8px 0">
+        <div class="small" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px"><b>Type de rapport</b><label style="display:flex;gap:8px;align-items:flex-start;margin:4px 0;font-weight:400"><input type="radio" name="exType" value="vis" checked style="width:auto;margin:3px 0 0;flex:none"> Nouveau rapport (visuel)</label><label style="display:flex;gap:8px;align-items:flex-start;margin:4px 0;font-weight:400"><input type="radio" name="exType" value="reg" style="width:auto;margin:3px 0 0;flex:none"> Ancien rapport (réglementaire)</label></div>
+        <div class="small" style="border:1px solid var(--line);border-radius:8px;padding:8px 10px"><b>Fichiers</b><label style="display:flex;gap:8px;align-items:flex-start;margin:4px 0;font-weight:400"><input type="radio" name="exSep" value="1" checked style="width:auto;margin:3px 0 0;flex:none"> Un PDF par échantillon (nommé comme dans le Drive)</label><label style="display:flex;gap:8px;align-items:flex-start;margin:4px 0;font-weight:400"><input type="radio" name="exSep" value="0" style="width:auto;margin:3px 0 0;flex:none"> Un seul PDF (même classement : échantillons A-B-C et NST-ST regroupés dans le nom)</label></div></div>
+      <div class="small" style="margin:6px 0"><a href="#" id="exTous">tout cocher</a> · <a href="#" id="exAucun">tout décocher</a></div>
       <div style="max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px">${docs.map((x,i)=>`<label class="chk small"><input type="checkbox" data-doc="${i}" checked> ${esc(x.lib)}</label>`).join('')}</div>`;
     const coche=v=>e=>{e.preventDefault();liste.querySelectorAll('[data-doc]').forEach(c=>c.checked=v)};
     liste.querySelector('#exTous').onclick=coche(true);liste.querySelector('#exAucun').onclick=coche(false);
@@ -483,11 +512,13 @@ async function exporterClient(client){
       const choisis=[...liste.querySelectorAll('[data-doc]:checked')].map(c=>docs[+c.dataset.doc]);
       if(!choisis.length)return alert('Cochez au moins un document.');
       btns.innerHTML='';etat.textContent='Préparation du PDF…';
-      try{const {fichier,numeros}=await pdfDocuments(client,choisis,t=>etat.textContent=t);
-        etat.innerHTML=`<b>PDF prêt</b> : ${choisis.length} document(s) de ${esc(numeros.join(', '))}.<br><span class="muted">${esc(fichier.name)} · ${Math.round(fichier.size/1024)} Ko</span>`;
-        btns.innerHTML=`<button class="primary" id="exSave">💾 Enregistrer sous…</button>${navigator.canShare&&navigator.canShare({files:[fichier]})?'<button id="exShare">📤 Envoyer (e-mail…)</button>':''}<button id="exRe">Changer la sélection</button>`;
-        btns.querySelector('#exSave').onclick=()=>enregistrerSous(fichier);
-        const sh=btns.querySelector('#exShare');if(sh)sh.onclick=()=>navigator.share({files:[fichier],title:fichier.name,text:`Tests dynamométriques ${client}`}).catch(()=>{});
+      const type=(liste.querySelector('[name=exType]:checked')||{}).value||'vis',separe=((liste.querySelector('[name=exSep]:checked')||{}).value||'1')==='1';
+      try{const fichiers=await pdfDocuments(client,choisis,{type,separe},t=>etat.textContent=t);
+        const ko=Math.round(fichiers.reduce((n,f)=>n+f.size,0)/1024);
+        etat.innerHTML=`<b>${fichiers.length>1?fichiers.length+' PDF prêts':'PDF prêt'}</b> (${type==='reg'?'ancien rapport, réglementaire':'nouveau rapport, visuel'}) · ${ko} Ko<div class="small muted" style="max-height:20vh;overflow:auto;margin-top:4px">${fichiers.map(f=>esc(f.name)).join('<br>')}</div>`;
+        btns.innerHTML=`<button class="primary" id="exSave">💾 Enregistrer sous…</button>${navigator.canShare&&navigator.canShare({files:fichiers})?'<button id="exShare">📤 Envoyer (e-mail…)</button>':''}<button id="exRe">Changer la sélection</button>`;
+        btns.querySelector('#exSave').onclick=()=>enregistrerSous(fichiers);
+        const sh=btns.querySelector('#exShare');if(sh)sh.onclick=()=>navigator.share({files:fichiers,title:`Tests dynamométriques ${client}`,text:`Tests dynamométriques ${client}`}).catch(()=>{});
         btns.querySelector('#exRe').onclick=()=>{etat.textContent='Cochez les documents à envoyer, puis « Créer le PDF ».';bouton()};
       }catch(e){etat.textContent=e.message||String(e);bouton()}
     };
