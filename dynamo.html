@@ -1222,8 +1222,11 @@ function openSign(){
    <div class="grid g2"><label class="f"><span>Signataire habilité</span><input id="sgName" list="sgList" value="${esc(signer?.name||S.userName||'')}"></label>
     <datalist id="sgList">${S.signers.map(x=>`<option value="${esc(x.name)}">`).join('')}</datalist>
     <label class="f"><span>Date de validation</span><input id="sgDate" value="${today()}"></label></div>
-   <div><div class="row" style="justify-content:space-between"><span class="small muted">Signature (souris, doigt ou stylet)</span><span><button class="small" id="sgSaved" ${signer?.img?'':'hidden'}>Utiliser ma signature enregistrée</button> <button class="small" id="sgClr">Effacer</button></span></div>
+   <div><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:6px"><span class="small muted">Signature : signez dans le cadre (souris, doigt ou stylet) <b>ou collez une image</b> (Ctrl+V)</span><span><button class="small" id="sgSaved" ${signer?.img?'':'hidden'}>Utiliser ma signature enregistrée</button> <button class="small" id="sgPaste">📋 Coller une signature</button> <button class="small" id="sgFile">🖼 Importer une image…</button> <button class="small" id="sgClr">Effacer</button></span></div>
+    <input type="file" id="sgFileIn" accept="image/*" hidden>
     <canvas id="sgPad" width="640" height="170" style="width:100%;height:170px;border:1px dashed #b7c0cf;border-radius:8px;touch-action:none;background:#fff"></canvas></div>
+   ${D.groups.length>1?`<p class="small" style="margin:0">✍ Cette signature sera apposée sur les <b>${D.groups.length} rapports</b> de ce dossier (une seule signature pour toutes les soudeuses / tous les échantillons).</p>`:''}
+   <div id="sgAutres"></div>
    <label class="chk"><input type="checkbox" id="sgMem" checked> Enregistrer ma signature sur cet ordinateur pour les prochaines fois</label>
    <label class="chk"><input type="checkbox" id="sgChk"> J'ai vérifié les données, les courbes et les résultats de ce rapport</label>
   </div>`;
@@ -1232,7 +1235,13 @@ function openSign(){
   cv.onpointerdown=e=>{drawing=true;dirty=true;cv.setPointerCapture(e.pointerId);ctx.beginPath();ctx.moveTo(...pos(e))};
   cv.onpointermove=e=>{if(!drawing)return;ctx.lineTo(...pos(e));ctx.stroke()};
   cv.onpointerup=()=>drawing=false;
-  const load=src=>{const im=new Image();im.onload=()=>{ctx.clearRect(0,0,cv.width,cv.height);ctx.drawImage(im,0,0,cv.width,cv.height);dirty=true};im.src=src};
+  /* Image de signature (enregistrée, collée ou importée) : centrée dans le cadre sans être déformée. */
+  const load=src=>{const im=new Image();im.onload=()=>{ctx.clearRect(0,0,cv.width,cv.height);const k=Math.min(cv.width/im.width,cv.height/im.height,1)||1,w=im.width*k,h=im.height*k;ctx.drawImage(im,(cv.width-w)/2,(cv.height-h)/2,w,h);dirty=true};im.onerror=()=>alert('Image de signature illisible.');im.src=src};
+  const lireFichier=f=>{if(!f||!/^image\//.test(f.type))return alert('Choisissez une image (PNG, JPG…).');const fr=new FileReader();fr.onload=()=>load(fr.result);fr.readAsDataURL(f)};
+  body.querySelector('#sgFile').onclick=()=>body.querySelector('#sgFileIn').click();
+  body.querySelector('#sgFileIn').onchange=e=>lireFichier(e.target.files[0]);
+  body.querySelector('#sgPaste').onclick=async()=>{try{for(const it of await navigator.clipboard.read()){const t=it.types.find(x=>x.startsWith('image/'));if(t){lireFichier(new File([await it.getType(t)],'signature',{type:t}));return}}alert('Le presse-papiers ne contient pas d\'image : copiez d\'abord la signature (clic droit › Copier l\'image), ou utilisez « Importer une image ».')}catch(e){alert('Collez la signature avec Ctrl+V dans cette fenêtre, ou utilisez « Importer une image ».')}};
+  const dlgS=document.getElementById('dlgSign');dlgS.onpaste=e=>{const f=[...(e.clipboardData?.files||[])].find(x=>/^image\//.test(x.type));if(f){e.preventDefault();lireFichier(f)}};
   body.querySelector('#sgClr').onclick=()=>{ctx.clearRect(0,0,cv.width,cv.height);dirty=false};
   const nameIn=body.querySelector('#sgName'),sv=body.querySelector('#sgSaved');
   const upd=()=>{const x=S.signers.find(x=>x.name===nameIn.value);sv.hidden=!x?.img};nameIn.oninput=upd;
@@ -1362,6 +1371,8 @@ render();
 <script src="dynamo-navigation.js"></script>
 <script src="dynamo-aide-usb.js"></script>
 <script src="dynamo-diag-usb.js"></script>
+<script src="dynamo-signature.js"></script>
+<script src="dynamo-appareils.js"></script>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});</script>
 </body>
 </html>
